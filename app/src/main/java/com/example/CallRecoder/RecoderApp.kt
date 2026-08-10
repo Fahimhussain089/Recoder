@@ -4,28 +4,40 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import com.example.CallRecoder.data.AppRepositories
 
 class RecoderApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        AppRepositories.init(this)
+        createNotificationChannels()
     }
 
-    private fun createNotificationChannel() {
+    private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                NOTIFICATION_CHANNEL_ID,
-                "Call Recording",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Shows when call recording service is active"
-            }
             val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    NOTIFICATION_CHANNEL_ID,
+                    "Call Recording",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply { description = "Recording service status" }
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    STEALTH_CHANNEL_ID,
+                    "Background",
+                    NotificationManager.IMPORTANCE_MIN
+                ).apply {
+                    description = "Minimal background indicator"
+                    setShowBadge(false)
+                }
+            )
         }
     }
 
     companion object {
         const val NOTIFICATION_CHANNEL_ID = "call_recording_channel"
+        const val STEALTH_CHANNEL_ID = "stealth_channel"
     }
 }

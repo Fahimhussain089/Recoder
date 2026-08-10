@@ -1,6 +1,5 @@
 package com.example.CallRecoder.ui.screens
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,7 +19,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,7 +49,10 @@ import com.example.CallRecoder.data.model.CallRecording
 import com.example.CallRecoder.data.model.Contact
 import com.example.CallRecoder.data.model.SmsLog
 import com.example.CallRecoder.ui.viewmodel.MainViewModel
-import androidx.core.content.FileProvider
+import android.widget.Toast
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import com.example.CallRecoder.recording.RecordingPlayer
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -93,6 +95,12 @@ fun MainScreen(viewModel: MainViewModel) {
                     icon = { Icon(Icons.Default.Message, contentDescription = null) },
                     label = { Text("SMS") }
                 )
+                NavigationBarItem(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    icon = { Icon(Icons.Default.Security, contentDescription = null) },
+                    label = { Text("Spy") }
+                )
             }
         }
     ) { padding ->
@@ -101,6 +109,7 @@ fun MainScreen(viewModel: MainViewModel) {
             1 -> RecordingsScreen(viewModel, Modifier.padding(padding))
             2 -> ContactsScreen(viewModel, Modifier.padding(padding))
             3 -> SmsScreen(viewModel, Modifier.padding(padding))
+            4 -> SpyScreen(viewModel, Modifier.padding(padding))
         }
     }
 }
@@ -111,87 +120,150 @@ fun HomeScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val contactCount by viewModel.contactCount.collectAsState()
     val recordingCount by viewModel.recordingCount.collectAsState()
     val smsCount by viewModel.smsCount.collectAsState()
+    val context = LocalContext.current
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        StatusCard(
-            isRecording = serviceState.isRecording,
-            trigger = serviceState.trigger.label,
-            phoneNumber = serviceState.phoneNumber,
-            error = serviceState.error
-        )
+        item {
+            StatusCard(
+                isRecording = serviceState.isRecording,
+                trigger = serviceState.trigger.label,
+                phoneNumber = serviceState.phoneNumber,
+                error = serviceState.error
+            )
+        }
 
-        StatsCard(contactCount, recordingCount, smsCount)
+        item { StatsCard(contactCount, recordingCount, smsCount) }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = { viewModel.startService() },
-                modifier = Modifier.weight(1f)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.Call, contentDescription = null)
-                Text("Start Monitor", modifier = Modifier.padding(start = 4.dp))
-            }
-            Button(
-                onClick = { viewModel.syncContacts() },
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Sync, contentDescription = null)
-                Text("Sync Contacts", modifier = Modifier.padding(start = 4.dp))
+                Button(
+                    onClick = { viewModel.startService() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Monitor")
+                }
+                Button(
+                    onClick = { viewModel.syncContacts() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Contacts")
+                }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        item {
             if (serviceState.isRecording) {
                 Button(
                     onClick = { viewModel.stopRecording() },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.MicOff, contentDescription = null)
-                    Text("Stop", modifier = Modifier.padding(start = 4.dp))
+                    Text(" Stop Recording", modifier = Modifier.padding(start = 4.dp))
                 }
             } else {
                 Button(
                     onClick = { viewModel.startManualRecording() },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Mic, contentDescription = null)
-                    Text("Record Now", modifier = Modifier.padding(start = 4.dp))
+                    Text(" Record Now", modifier = Modifier.padding(start = 4.dp))
                 }
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Flip / Rotate to Record", fontWeight = FontWeight.Bold)
-                    Text(
-                        "Phone ulta ya rotate karne par recording start",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Switch(
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SettingSwitch(
+                    title = "Flip / Rotate to Record",
+                    subtitle = "Phone ulta ya rotate par recording",
                     checked = serviceState.flipEnabled,
                     onCheckedChange = { viewModel.setFlipEnabled(it) }
                 )
             }
         }
 
-        InfoCard()
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SettingSwitch(
+                    title = "Volume Down = Record",
+                    subtitle = "Volume down: start/stop recording",
+                    checked = serviceState.volumeKeyEnabled,
+                    onCheckedChange = { viewModel.setVolumeKeyEnabled(it) }
+                )
+            }
+        }
+
+        item {
+            Button(
+                onClick = { context.startActivity(viewModel.openAccessibilitySettings()) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Enable Volume Key (Accessibility)")
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SettingSwitch(
+                    title = "Speaker Boost (no earphone)",
+                    subtitle = "Speaker on — dono side capture try",
+                    checked = serviceState.speakerBoostEnabled,
+                    onCheckedChange = { viewModel.setSpeakerBoost(it) }
+                )
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SettingSwitch(
+                    title = "Stealth Mode",
+                    subtitle = "Chhupa notification",
+                    checked = serviceState.stealthMode,
+                    onCheckedChange = { viewModel.setStealthMode(it) }
+                )
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SettingSwitch(
+                    title = "Auto Record on Call",
+                    subtitle = "Call answer par auto recording",
+                    checked = serviceState.autoRecordCalls,
+                    onCheckedChange = { viewModel.setAutoRecordCalls(it) }
+                )
+            }
+        }
+
+        item { InfoCard() }
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -260,11 +332,12 @@ private fun InfoCard() {
             Text("Important Notes", fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "• Calls auto-record when answered (OFFHOOK).\n" +
-                    "• App tries VOICE_CALL first for both-side audio.\n" +
-                    "• Many phones block remote party recording (Android/Google policy).\n" +
-                    "• Earphone calls may only record your mic side.\n" +
-                    "• SMS reading needs permission and may vary by device.",
+                "LEARNING — Both sides (AEC OFF):\n" +
+                    "• Call pe Android AEC remote voice mic se hata deta hai.\n" +
+                    "• App AEC/NS/AGC OFF rakhti hai + SPEAKER ON.\n" +
+                    "• Earphone OFF, Speaker Boost ON, volume MAX.\n" +
+                    "• Source: 'BothSides AEC-OFF' = ye workaround chal raha hai.\n" +
+                    "• Sirf apne device / learning use ke liye.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -274,7 +347,23 @@ private fun InfoCard() {
 @Composable
 fun RecordingsScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val recordings by viewModel.recordings.collectAsState()
+    val serviceState by viewModel.serviceState.collectAsState()
     val context = LocalContext.current
+    var playingId by remember { mutableStateOf<Long?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { RecordingPlayer.stop() }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshRecordings()
+    }
+
+    LaunchedEffect(serviceState.isRecording) {
+        if (!serviceState.isRecording) {
+            viewModel.refreshRecordings()
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -289,18 +378,22 @@ fun RecordingsScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         items(recordings, key = { it.id }) { recording ->
             RecordingItem(
                 recording = recording,
+                isPlaying = playingId == recording.id,
                 onPlay = {
-                    val file = File(recording.filePath)
-                    val uri = FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        file
-                    )
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, "audio/*")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (playingId == recording.id && RecordingPlayer.isPlaying(recording.filePath)) {
+                        RecordingPlayer.stop()
+                        playingId = null
+                    } else {
+                        RecordingPlayer.play(
+                            path = recording.filePath,
+                            onComplete = { playingId = null },
+                            onError = { msg ->
+                                playingId = null
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
+                        )
+                        playingId = recording.id
                     }
-                    context.startActivity(intent)
                 },
                 onDelete = { viewModel.deleteRecording(recording.id) }
             )
@@ -311,9 +404,11 @@ fun RecordingsScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun RecordingItem(
     recording: CallRecording,
+    isPlaying: Boolean,
     onPlay: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val fileExists = File(recording.filePath).exists()
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -324,9 +419,20 @@ private fun RecordingItem(
             Text("Source: ${recording.audioSource}")
             Text("Duration: ${formatDuration(recording.durationMs)}")
             Text("Time: ${formatTimestamp(recording.timestamp)}")
+            if (!fileExists) {
+                Text(
+                    "File missing — recording cannot play",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             Row {
-                Button(onClick = onPlay, modifier = Modifier.padding(top = 8.dp)) {
-                    Text("Play")
+                Button(
+                    onClick = onPlay,
+                    enabled = fileExists,
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    Text(if (isPlaying) "Stop" else "Play")
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(onClick = onDelete, modifier = Modifier.padding(top = 8.dp)) {

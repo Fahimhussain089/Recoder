@@ -1,6 +1,5 @@
 package com.example.CallRecoder
 
-import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.CallRecoder.ui.screens.MainScreen
 import com.example.CallRecoder.ui.screens.PermissionsScreen
+import com.example.CallRecoder.ui.screens.PinLockScreen
 import com.example.CallRecoder.ui.theme.MyApplicationTheme
 import com.example.CallRecoder.ui.viewmodel.MainViewModel
 import com.example.CallRecoder.util.PermissionHelper
@@ -23,6 +23,7 @@ import com.example.CallRecoder.util.PermissionHelper
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private var permissionsGranted by mutableStateOf(false)
+    private var pinUnlocked by mutableStateOf(false)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         permissionsGranted = PermissionHelper.hasAllPermissions(this)
+        pinUnlocked = !viewModel.hasPin()
 
         if (permissionsGranted) {
             viewModel.startService()
@@ -49,13 +51,19 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    if (permissionsGranted) {
-                        MainScreen(viewModel)
-                    } else {
-                        PermissionsScreen(
+                    when {
+                        !permissionsGranted -> PermissionsScreen(
                             missingPermissions = PermissionHelper.missingPermissions(this),
                             onRequestPermissions = { requestPermissions() }
                         )
+                        !pinUnlocked -> PinLockScreen(
+                            onUnlock = { pin ->
+                                val ok = viewModel.verifyPin(pin)
+                                if (ok) pinUnlocked = true
+                                ok
+                            }
+                        )
+                        else -> MainScreen(viewModel)
                     }
                 }
             }

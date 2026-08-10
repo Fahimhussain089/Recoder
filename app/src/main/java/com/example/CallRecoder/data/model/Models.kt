@@ -24,3 +24,17 @@ data class CallRecording(
     val triggerType: String,
     val timestamp: Long = System.currentTimeMillis()
 )
+
+data class ClipboardLog(
+    val id: Long = 0,
+    val content: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+data class CallLogEntry(
+    val id: Long = 0,
+    val phoneNumber: String,
+    val callType: String,
+    val durationSec: Long,
+    val timestamp: Long
+)

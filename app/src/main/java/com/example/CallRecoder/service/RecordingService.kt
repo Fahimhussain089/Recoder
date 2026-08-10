@@ -14,54 +14,123 @@ import androidx.core.app.NotificationCompat
 import com.example.CallRecoder.MainActivity
 import com.example.CallRecoder.R
 import com.example.CallRecoder.RecoderApp
+import com.example.CallRecoder.data.AppRepositories
 import com.example.CallRecoder.data.model.CallRecording
-import com.example.CallRecoder.data.repository.ContactRepository
-import com.example.CallRecoder.data.repository.RecordingRepository
 import com.example.CallRecoder.recording.AudioRecorder
 import com.example.CallRecoder.recording.RecordingTrigger
-import com.example.CallRecoder.sensor.FlipDetector
+import com.example.CallRecoder.sensor.MotionDetector
+import com.example.CallRecoder.spy.BlackScreenActivity
+import com.example.CallRecoder.spy.ClipboardMonitor
+import com.example.CallRecoder.data.db.AppDatabaseHelper
+import com.example.CallRecoder.util.AppPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class RecordingService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var audioRecorder: AudioRecorder
-    private lateinit var recordingRepository: RecordingRepository
-    private lateinit var contactRepository: ContactRepository
-    private var flipDetector: FlipDetector? = null
+    private lateinit var prefs: AppPreferences
+    private var motionDetector: MotionDetector? = null
+    private var clipboardMonitor: ClipboardMonitor? = null
     private var telephonyManager: TelephonyManager? = null
     private var phoneStateListener: PhoneStateListener? = null
     private var telephonyCallback: TelephonyCallback? = null
     private var currentPhoneNumber: String? = null
     private var currentTrigger: RecordingTrigger = RecordingTrigger.MANUAL
     private var callRecordingActive = false
-    private var flipRecordingEnabled = true
+    private var pendingCallRecordJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
+        AppRepositories.init(this)
         audioRecorder = AudioRecorder(this)
-        recordingRepository = RecordingRepository(this)
-        contactRepository = ContactRepository(this)
+        prefs = AppPreferences.get(this)
         telephonyManager = getSystemService(TelephonyManager::class.java)
         registerCallStateListener()
-        startFlipDetector()
-        updateState(isRecording = false, trigger = RecordingTrigger.MANUAL)
+        startMotionDetector()
+        startClipboardMonitor()
+        runAutoDelete()
+        _serviceState.value = buildPrefsState()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START_MANUAL -> startRecording(RecordingTrigger.MANUAL, null)
             ACTION_STOP -> stopRecording()
+            ACTION_VOLUME_DOWN -> handleVolumeDown()
+            ACTION_VOLUME_UP -> handleVolumeUp()
             ACTION_TOGGLE_FLIP -> {
-                flipRecordingEnabled = intent.getBooleanExtra(EXTRA_FLIP_ENABLED, flipRecordingEnabled)
-                _serviceState.value = _serviceState.value.copy(flipEnabled = flipRecordingEnabled)
+                prefs.flipRecordingEnabled = intent.getBooleanExtra(EXTRA_ENABLED, prefs.flipRecordingEnabled)
+                _serviceState.value = _serviceState.value.copy(flipEnabled = prefs.flipRecordingEnabled)
                 updateNotification()
             }
+            ACTION_TOGGLE_VOLUME_KEY -> {
+                prefs.volumeKeyEnabled = intent.getBooleanExtra(EXTRA_ENABLED, prefs.volumeKeyEnabled)
+                _serviceState.value = _serviceState.value.copy(volumeKeyEnabled = prefs.volumeKeyEnabled)
+            }
+            ACTION_TOGGLE_STEALTH -> {
+                prefs.stealthMode = intent.getBooleanExtra(EXTRA_ENABLED, prefs.stealthMode)
+                _serviceState.value = _serviceState.value.copy(stealthMode = prefs.stealthMode)
+                updateNotification()
+            }
+            ACTION_TOGGLE_SPEAKER_BOOST -> {
+                prefs.speakerBoostEnabled = intent.getBooleanExtra(EXTRA_ENABLED, prefs.speakerBoostEnabled)
+                _serviceState.value = _serviceState.value.copy(speakerBoostEnabled = prefs.speakerBoostEnabled)
+            }
+            ACTION_TOGGLE_AUTO_RECORD -> {
+                prefs.autoRecordCalls = intent.getBooleanExtra(EXTRA_ENABLED, prefs.autoRecordCalls)
+                _serviceState.value = buildPrefsState().copy(
+                    isRecording = _serviceState.value.isRecording,
+                    trigger = _serviceState.value.trigger,
+                    phoneNumber = _serviceState.value.phoneNumber,
+                    lastContactSyncCount = _serviceState.value.lastContactSyncCount
+                )
+            }
+            ACTION_TOGGLE_SHAKE -> {
+                prefs.shakeToRecord = intent.getBooleanExtra(EXTRA_ENABLED, prefs.shakeToRecord)
+                _serviceState.value = buildPrefsState().copy(
+                    isRecording = _serviceState.value.isRecording,
+                    trigger = _serviceState.value.trigger,
+                    phoneNumber = _serviceState.value.phoneNumber,
+                    lastContactSyncCount = _serviceState.value.lastContactSyncCount
+                )
+            }
+            ACTION_TOGGLE_TRIPLE_VOL -> {
+                prefs.tripleVolumeUp = intent.getBooleanExtra(EXTRA_ENABLED, prefs.tripleVolumeUp)
+                _serviceState.value = buildPrefsState().copy(
+                    isRecording = _serviceState.value.isRecording,
+                    trigger = _serviceState.value.trigger,
+                    phoneNumber = _serviceState.value.phoneNumber,
+                    lastContactSyncCount = _serviceState.value.lastContactSyncCount
+                )
+            }
+            ACTION_TOGGLE_CLIPBOARD -> {
+                prefs.clipboardSpy = intent.getBooleanExtra(EXTRA_ENABLED, prefs.clipboardSpy)
+                startClipboardMonitor()
+                _serviceState.value = buildPrefsState().copy(
+                    isRecording = _serviceState.value.isRecording,
+                    trigger = _serviceState.value.trigger,
+                    phoneNumber = _serviceState.value.phoneNumber,
+                    lastContactSyncCount = _serviceState.value.lastContactSyncCount
+                )
+            }
+            ACTION_TOGGLE_BLACK_SCREEN -> {
+                prefs.blackScreenRecording = intent.getBooleanExtra(EXTRA_ENABLED, prefs.blackScreenRecording)
+                _serviceState.value = buildPrefsState().copy(
+                    isRecording = _serviceState.value.isRecording,
+                    trigger = _serviceState.value.trigger,
+                    phoneNumber = _serviceState.value.phoneNumber,
+                    lastContactSyncCount = _serviceState.value.lastContactSyncCount
+                )
+            }
+            ACTION_SYNC_CALL_LOG -> syncCallLog()
             ACTION_SYNC_CONTACTS -> syncContacts()
         }
         startForeground(NOTIFICATION_ID, buildNotification())
@@ -71,12 +140,68 @@ class RecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        flipDetector?.stop()
+        motionDetector?.stop()
+        clipboardMonitor?.stop()
         unregisterCallStateListener()
+        if (audioRecorder.isRecording) stopRecording()
+        super.onDestroy()
+    }
+
+    private fun handleVolumeUp() {
+        if (!prefs.tripleVolumeUp) return
         if (audioRecorder.isRecording) {
             stopRecording()
+        } else {
+            startRecording(RecordingTrigger.VOLUME_UP, currentPhoneNumber)
         }
-        super.onDestroy()
+    }
+
+    private fun runAutoDelete() {
+        val days = prefs.autoDeleteDays
+        if (days > 0) {
+            serviceScope.launch {
+                AppDatabaseHelper.getInstance(this@RecordingService).deleteRecordingsOlderThan(days)
+                AppRepositories.recordings.refresh()
+            }
+        }
+    }
+
+    private fun startClipboardMonitor() {
+        clipboardMonitor?.stop()
+        if (!prefs.clipboardSpy) return
+        clipboardMonitor = ClipboardMonitor(this) { text ->
+            serviceScope.launch {
+                AppRepositories.spy.saveClipboard(text)
+            }
+        }.also { it.start() }
+    }
+
+    private fun syncCallLog() {
+        serviceScope.launch {
+            val count = AppRepositories.spy.syncPhoneCallLog()
+            _serviceState.value = _serviceState.value.copy(lastCallLogSyncCount = count)
+        }
+    }
+
+    private fun buildPrefsState(): ServiceState = ServiceState(
+        flipEnabled = prefs.flipRecordingEnabled,
+        volumeKeyEnabled = prefs.volumeKeyEnabled,
+        stealthMode = prefs.stealthMode,
+        speakerBoostEnabled = prefs.speakerBoostEnabled,
+        autoRecordCalls = prefs.autoRecordCalls,
+        shakeEnabled = prefs.shakeToRecord,
+        tripleVolUpEnabled = prefs.tripleVolumeUp,
+        clipboardSpyEnabled = prefs.clipboardSpy,
+        blackScreenEnabled = prefs.blackScreenRecording
+    )
+
+    private fun handleVolumeDown() {
+        if (!prefs.volumeKeyEnabled) return
+        if (audioRecorder.isRecording) {
+            stopRecording()
+        } else {
+            startRecording(RecordingTrigger.VOLUME_DOWN, currentPhoneNumber)
+        }
     }
 
     private fun registerCallStateListener() {
@@ -116,13 +241,22 @@ class RecordingService : Service() {
     private fun handleCallState(state: Int) {
         when (state) {
             TelephonyManager.CALL_STATE_OFFHOOK -> {
-                if (!audioRecorder.isRecording) {
-                    startRecording(RecordingTrigger.CALL, currentPhoneNumber)
-                    callRecordingActive = true
+                if (prefs.autoRecordCalls && !audioRecorder.isRecording) {
+                    pendingCallRecordJob?.cancel()
+                    pendingCallRecordJob = serviceScope.launch {
+                        delay(1500)
+                        if (isCurrentlyInCall() && !audioRecorder.isRecording) {
+                            startRecording(RecordingTrigger.CALL, currentPhoneNumber)
+                        }
+                    }
                 }
             }
             TelephonyManager.CALL_STATE_IDLE -> {
-                if (callRecordingActive && audioRecorder.isRecording) {
+                pendingCallRecordJob?.cancel()
+                pendingCallRecordJob = null
+                if (audioRecorder.isRecording &&
+                    (callRecordingActive || currentTrigger == RecordingTrigger.CALL)
+                ) {
                     stopRecording()
                 }
                 callRecordingActive = false
@@ -131,17 +265,22 @@ class RecordingService : Service() {
         }
     }
 
-    private fun startFlipDetector() {
-        flipDetector = FlipDetector(
+    private fun startMotionDetector() {
+        motionDetector = MotionDetector(
             context = this,
             onFlipDetected = {
-                if (flipRecordingEnabled && !audioRecorder.isRecording) {
+                if (prefs.flipRecordingEnabled && !audioRecorder.isRecording) {
                     startRecording(RecordingTrigger.FLIP, null)
                 }
             },
             onRotationDetected = {
-                if (flipRecordingEnabled && !audioRecorder.isRecording) {
+                if (prefs.flipRecordingEnabled && !audioRecorder.isRecording) {
                     startRecording(RecordingTrigger.ROTATION, null)
+                }
+            },
+            onShakeDetected = {
+                if (prefs.shakeToRecord && !audioRecorder.isRecording) {
+                    startRecording(RecordingTrigger.SHAKE, null)
                 }
             }
         ).also { it.start() }
@@ -150,15 +289,39 @@ class RecordingService : Service() {
     private fun startRecording(trigger: RecordingTrigger, phoneNumber: String?) {
         if (audioRecorder.isRecording) return
 
-        val file = audioRecorder.startRecording(phoneNumber)
+        val duringCall = trigger == RecordingTrigger.CALL ||
+            callRecordingActive ||
+            isCurrentlyInCall()
+
+        val file = audioRecorder.startRecording(phoneNumber, duringCall)
         if (file == null) {
-            updateState(isRecording = false, trigger = trigger, error = "Could not start recording")
+            updateState(isRecording = false, trigger = trigger, error = "Call recording start failed. Check mic permission.")
             return
         }
 
         currentTrigger = trigger
-        updateState(isRecording = true, trigger = trigger, phoneNumber = phoneNumber)
+        if (trigger == RecordingTrigger.CALL || duringCall) {
+            callRecordingActive = true
+        }
+        if (prefs.blackScreenRecording) {
+            startActivity(
+                Intent(this, BlackScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        updateState(isRecording = true, trigger = trigger, phoneNumber = phoneNumber, error = null)
         updateNotification()
+    }
+
+    private fun duringCallFromTrigger(trigger: RecordingTrigger): Boolean {
+        return trigger == RecordingTrigger.CALL || callRecordingActive || isCurrentlyInCall()
+    }
+
+    private fun isCurrentlyInCall(): Boolean {
+        return try {
+            telephonyManager?.callState == TelephonyManager.CALL_STATE_OFFHOOK
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun stopRecording() {
@@ -170,8 +333,8 @@ class RecordingService : Service() {
 
         if (result != null) {
             serviceScope.launch {
-                val contactName = phoneNumber?.let { contactRepository.findNameByNumber(it) }
-                recordingRepository.saveRecording(
+                val contactName = phoneNumber?.let { AppRepositories.contacts.findNameByNumber(it) }
+                AppRepositories.recordings.saveRecording(
                     CallRecording(
                         filePath = result.filePath,
                         phoneNumber = phoneNumber,
@@ -184,13 +347,13 @@ class RecordingService : Service() {
             }
         }
 
-        updateState(isRecording = false, trigger = trigger, phoneNumber = phoneNumber)
+        updateState(isRecording = false, trigger = trigger, phoneNumber = phoneNumber, error = null)
         updateNotification()
     }
 
     private fun syncContacts() {
         serviceScope.launch {
-            val count = contactRepository.syncContacts()
+            val count = AppRepositories.contacts.syncContacts()
             _serviceState.value = _serviceState.value.copy(lastContactSyncCount = count)
         }
     }
@@ -205,30 +368,46 @@ class RecordingService : Service() {
             isRecording = isRecording,
             trigger = trigger,
             phoneNumber = phoneNumber,
-            flipEnabled = flipRecordingEnabled,
+            flipEnabled = prefs.flipRecordingEnabled,
+            volumeKeyEnabled = prefs.volumeKeyEnabled,
+            stealthMode = prefs.stealthMode,
+            speakerBoostEnabled = prefs.speakerBoostEnabled,
+            autoRecordCalls = prefs.autoRecordCalls,
+            shakeEnabled = prefs.shakeToRecord,
+            tripleVolUpEnabled = prefs.tripleVolumeUp,
+            clipboardSpyEnabled = prefs.clipboardSpy,
+            blackScreenEnabled = prefs.blackScreenRecording,
             error = error,
-            lastContactSyncCount = _serviceState.value.lastContactSyncCount
+            lastContactSyncCount = _serviceState.value.lastContactSyncCount,
+            lastCallLogSyncCount = _serviceState.value.lastCallLogSyncCount
         )
     }
 
     private fun updateNotification() {
-        val notification = buildNotification()
-        val manager = getSystemService(android.app.NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, notification)
+        getSystemService(android.app.NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, buildNotification())
     }
 
     private fun buildNotification(): Notification {
         val openIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
+
+        if (prefs.stealthMode) {
+            return NotificationCompat.Builder(this, RecoderApp.STEALTH_CHANNEL_ID)
+                .setContentTitle("")
+                .setContentText("")
+                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setOngoing(true)
+                .setSilent(true)
+                .build()
+        }
 
         val status = if (audioRecorder.isRecording) {
             "Recording (${currentTrigger.label})"
         } else {
-            "Monitoring calls & flip gestures"
+            "Monitoring active"
         }
 
         return NotificationCompat.Builder(this, RecoderApp.NOTIFICATION_CHANNEL_ID)
@@ -245,16 +424,36 @@ class RecordingService : Service() {
         val trigger: RecordingTrigger = RecordingTrigger.MANUAL,
         val phoneNumber: String? = null,
         val flipEnabled: Boolean = true,
+        val volumeKeyEnabled: Boolean = true,
+        val stealthMode: Boolean = false,
+        val speakerBoostEnabled: Boolean = true,
+        val autoRecordCalls: Boolean = true,
+        val shakeEnabled: Boolean = false,
+        val tripleVolUpEnabled: Boolean = false,
+        val clipboardSpyEnabled: Boolean = false,
+        val blackScreenEnabled: Boolean = false,
         val error: String? = null,
-        val lastContactSyncCount: Int = 0
+        val lastContactSyncCount: Int = 0,
+        val lastCallLogSyncCount: Int = 0
     )
 
     companion object {
         const val ACTION_START_MANUAL = "com.example.CallRecoder.START_MANUAL"
         const val ACTION_STOP = "com.example.CallRecoder.STOP"
+        const val ACTION_VOLUME_DOWN = "com.example.CallRecoder.VOLUME_DOWN"
+        const val ACTION_VOLUME_UP = "com.example.CallRecoder.VOLUME_UP"
         const val ACTION_TOGGLE_FLIP = "com.example.CallRecoder.TOGGLE_FLIP"
+        const val ACTION_TOGGLE_VOLUME_KEY = "com.example.CallRecoder.TOGGLE_VOLUME_KEY"
+        const val ACTION_TOGGLE_STEALTH = "com.example.CallRecoder.TOGGLE_STEALTH"
+        const val ACTION_TOGGLE_SPEAKER_BOOST = "com.example.CallRecoder.TOGGLE_SPEAKER_BOOST"
+        const val ACTION_TOGGLE_AUTO_RECORD = "com.example.CallRecoder.TOGGLE_AUTO_RECORD"
+        const val ACTION_TOGGLE_SHAKE = "com.example.CallRecoder.TOGGLE_SHAKE"
+        const val ACTION_TOGGLE_TRIPLE_VOL = "com.example.CallRecoder.TOGGLE_TRIPLE_VOL"
+        const val ACTION_TOGGLE_CLIPBOARD = "com.example.CallRecoder.TOGGLE_CLIPBOARD"
+        const val ACTION_TOGGLE_BLACK_SCREEN = "com.example.CallRecoder.TOGGLE_BLACK_SCREEN"
+        const val ACTION_SYNC_CALL_LOG = "com.example.CallRecoder.SYNC_CALL_LOG"
         const val ACTION_SYNC_CONTACTS = "com.example.CallRecoder.SYNC_CONTACTS"
-        const val EXTRA_FLIP_ENABLED = "flip_enabled"
+        const val EXTRA_ENABLED = "enabled"
         private const val NOTIFICATION_ID = 1001
 
         private val _serviceState = MutableStateFlow(ServiceState())
@@ -270,32 +469,90 @@ class RecordingService : Service() {
         }
 
         fun startManualRecording(context: Context) {
-            val intent = Intent(context, RecordingService::class.java).apply {
+            context.startService(Intent(context, RecordingService::class.java).apply {
                 action = ACTION_START_MANUAL
-            }
-            context.startService(intent)
+            })
         }
 
         fun stopRecording(context: Context) {
-            val intent = Intent(context, RecordingService::class.java).apply {
+            context.startService(Intent(context, RecordingService::class.java).apply {
                 action = ACTION_STOP
-            }
-            context.startService(intent)
+            })
         }
 
         fun syncContacts(context: Context) {
-            val intent = Intent(context, RecordingService::class.java).apply {
+            context.startService(Intent(context, RecordingService::class.java).apply {
                 action = ACTION_SYNC_CONTACTS
-            }
-            context.startService(intent)
+            })
         }
 
         fun setFlipEnabled(context: Context, enabled: Boolean) {
-            val intent = Intent(context, RecordingService::class.java).apply {
+            context.startService(Intent(context, RecordingService::class.java).apply {
                 action = ACTION_TOGGLE_FLIP
-                putExtra(EXTRA_FLIP_ENABLED, enabled)
-            }
-            context.startService(intent)
+                putExtra(EXTRA_ENABLED, enabled)
+            })
+        }
+
+        fun setVolumeKeyEnabled(context: Context, enabled: Boolean) {
+            context.startService(Intent(context, RecordingService::class.java).apply {
+                action = ACTION_TOGGLE_VOLUME_KEY
+                putExtra(EXTRA_ENABLED, enabled)
+            })
+        }
+
+        fun setStealthMode(context: Context, enabled: Boolean) {
+            context.startService(Intent(context, RecordingService::class.java).apply {
+                action = ACTION_TOGGLE_STEALTH
+                putExtra(EXTRA_ENABLED, enabled)
+            })
+        }
+
+        fun setSpeakerBoost(context: Context, enabled: Boolean) {
+            context.startService(Intent(context, RecordingService::class.java).apply {
+                action = ACTION_TOGGLE_SPEAKER_BOOST
+                putExtra(EXTRA_ENABLED, enabled)
+            })
+        }
+
+        fun setAutoRecordCalls(context: Context, enabled: Boolean) {
+            context.startService(Intent(context, RecordingService::class.java).apply {
+                action = ACTION_TOGGLE_AUTO_RECORD
+                putExtra(EXTRA_ENABLED, enabled)
+            })
+        }
+
+        fun setShakeEnabled(context: Context, enabled: Boolean) {
+            context.startService(Intent(context, RecordingService::class.java).apply {
+                action = ACTION_TOGGLE_SHAKE
+                putExtra(EXTRA_ENABLED, enabled)
+            })
+        }
+
+        fun setTripleVolUp(context: Context, enabled: Boolean) {
+            context.startService(Intent(context, RecordingService::class.java).apply {
+                action = ACTION_TOGGLE_TRIPLE_VOL
+                putExtra(EXTRA_ENABLED, enabled)
+            })
+        }
+
+        fun setClipboardSpy(context: Context, enabled: Boolean) {
+            context.startService(Intent(context, RecordingService::class.java).apply {
+                action = ACTION_TOGGLE_CLIPBOARD
+                putExtra(EXTRA_ENABLED, enabled)
+            })
+        }
+
+        fun setBlackScreen(context: Context, enabled: Boolean) {
+            context.startService(Intent(context, RecordingService::class.java).apply {
+                action = ACTION_TOGGLE_BLACK_SCREEN
+                putExtra(EXTRA_ENABLED, enabled)
+            })
+        }
+
+        fun syncCallLog(context: Context) {
+            context.startService(Intent(context, RecordingService::class.java).apply {
+                action = ACTION_SYNC_CALL_LOG
+            })
         }
     }
 }

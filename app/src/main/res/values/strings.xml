@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Call Recoder</string>
+    <string name="accessibility_volume_desc">Volume Down button se recording start/stop karne ke liye enable karein. Ye service sirf volume key detect karti hai.</string>
 </resources>

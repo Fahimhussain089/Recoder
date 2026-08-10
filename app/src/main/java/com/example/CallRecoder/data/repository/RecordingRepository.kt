@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.CallRecoder.data.db.AppDatabaseHelper
 import com.example.CallRecoder.data.model.CallRecording
 import com.example.CallRecoder.data.model.SmsLog
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,8 @@ class RecordingRepository(private val context: Context) {
     }
 
     suspend fun deleteRecording(id: Long) = withContext(Dispatchers.IO) {
+        val recording = db.getRecordingById(id)
+        recording?.filePath?.let { File(it).delete() }
         db.deleteRecording(id)
         refresh()
     }
