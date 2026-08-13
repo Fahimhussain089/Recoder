@@ -37,7 +37,8 @@ import java.io.File
 object BackupSync {
 
     private const val TAG = "BackupSync"
-    private const val MAX_SMS_PER_SYNC = 200
+    private const val MAX_SMS_PER_CHUNK = 500
+    private const val MAX_SMS_PER_SYNC_RUN = 2500
     private val syncMutex = Mutex()
     @Volatile
     private var networkBlocked = false
@@ -109,7 +110,7 @@ object BackupSync {
 
         Log.i(TAG, "Starting full backup sync (device=${prefs.backupDeviceId}, since=$since)")
 
-        syncSmsFromInbox(context, db, since)
+        syncSmsFromInbox(context, db)
 
         syncContacts(context, db.getAllContacts())
 
@@ -154,38 +155,60 @@ object BackupSync {
         }
     }
 
-    /** Import inbox + batch upload (all received SMS, not only self-sent tests). */
-    private suspend fun syncSmsFromInbox(context: Context, db: AppDatabaseHelper, since: Long) {
-        val imported = SmsContentSync.importFromPhone(context)
-        if (imported.isNotEmpty()) {
-            Log.i(TAG, "Imported ${imported.size} SMS from phone inbox")
-        }
-
-        val smsToSync = if (since == 0L) {
-            db.getAllSmsLogs().sortedByDescending { it.timestamp }.take(MAX_SMS_PER_SYNC)
-        } else {
-            db.getAllSmsLogs()
-                .filter { it.timestamp >= since - 120_000L }
-                .sortedByDescending { it.timestamp }
-                .take(MAX_SMS_PER_SYNC)
-        }
-
-        if (smsToSync.isEmpty()) {
-            Log.i(TAG, "No local SMS to upload")
+    /** WorkManager / background — no foreground-service required. */
+    suspend fun syncPendingSmsBackground(context: Context) {
+        val prefs = AppPreferences.get(context)
+        if (!prefs.backupSyncEnabled) return
+        if (!NetworkHelper.isOnWifi(context)) {
+            Log.w(TAG, "Background SMS sync: WiFi required for local server")
             return
         }
-        Log.i(TAG, "Uploading ${smsToSync.size} SMS to server (received + history, server skips duplicates)")
-        syncSmsBatch(context, smsToSync)
+        if (!NetworkHelper.isOnline(context)) return
+        val db = AppDatabaseHelper.getInstance(context)
+        syncSmsFromInbox(context, db)
     }
 
-    /** Manual SMS sync from UI — import full inbox then upload. */
+    /** Import inbox + upload pending SMS in chunks until done or cap reached. */
+    private suspend fun syncSmsFromInbox(context: Context, db: AppDatabaseHelper) {
+        SmsContentSync.importFromPhone(context)
+
+        val totalPending = db.countSmsLogsPendingUpload()
+        if (totalPending == 0) {
+            Log.i(TAG, "All ${db.countSmsLogs()} local SMS already on server")
+            return
+        }
+
+        Log.i(TAG, "SMS pending upload: $totalPending of ${db.countSmsLogs()} in local DB")
+
+        var uploadedThisRun = 0
+        while (uploadedThisRun < MAX_SMS_PER_SYNC_RUN) {
+            val pending = db.getSmsLogsPendingUpload(MAX_SMS_PER_CHUNK)
+            if (pending.isEmpty()) break
+
+            val chunkSize = pending.size
+            Log.i(TAG, "Uploading SMS chunk ($chunkSize), run total=$uploadedThisRun")
+            val ok = syncSmsBatch(context, pending)
+            if (!ok) {
+                Log.e(TAG, "SMS batch failed — will retry on next sync")
+                break
+            }
+            db.markSmsLogsUploaded(pending.map { it.id })
+            uploadedThisRun += chunkSize
+        }
+
+        val remaining = db.countSmsLogsPendingUpload()
+        Log.i(TAG, "SMS upload pass done: uploaded ~$uploadedThisRun this run, $remaining still pending")
+        if (remaining > 0) {
+            Log.i(TAG, "Scheduling another sync for remaining $remaining SMS")
+            BackupSyncScheduler.schedule(context)
+        }
+    }
+
+    /** Manual SMS sync from UI — import full inbox then upload all pending. */
     suspend fun syncSmsHistory(context: Context) {
         val db = AppDatabaseHelper.getInstance(context)
         SmsContentSync.importFromPhone(context)
-        val batch = db.getAllSmsLogs().sortedByDescending { it.timestamp }.take(MAX_SMS_PER_SYNC)
-        Log.i(TAG, "Manual SMS batch upload: ${batch.size} of ${db.countSmsLogs()}")
-        if (batch.isEmpty()) return
-        syncSmsBatch(context, batch)
+        syncSmsFromInbox(context, db)
     }
 
     suspend fun syncSms(context: Context, sender: String, message: String, timestamp: Long) {
@@ -213,15 +236,16 @@ object BackupSync {
         SmsApiUploader.postSms(context, sender, message, timestamp)
     }
 
-    suspend fun syncSmsBatch(context: Context, messages: List<SmsLog>) {
+    suspend fun syncSmsBatch(context: Context, messages: List<SmsLog>): Boolean {
         val prefs = AppPreferences.get(context)
-        if (!prefs.backupSyncEnabled || messages.isEmpty()) return
-        if (!NetworkHelper.isOnline(context)) return
+        if (!prefs.backupSyncEnabled || messages.isEmpty()) return false
+        if (!NetworkHelper.isOnline(context)) return false
         prefs.ensureBackupDeviceId(context)
 
         val chunks = messages.chunked(50)
+        var allOk = true
         for ((index, chunk) in chunks.withIndex()) {
-            if (abortIfNetworkBlocked()) return
+            if (abortIfNetworkBlocked()) return false
             try {
                 val response = ApiClient.getService(context).batchSms(
                     SmsBatchDto(
@@ -232,23 +256,31 @@ object BackupSync {
                     )
                 )
                 if (!response.isSuccessful) {
+                    allOk = false
                     logError(
                         "syncSmsBatch chunk ${index + 1}/${chunks.size}",
                         response.code(),
                         response.errorBody()?.string()
                     )
                 } else {
-                    Log.i(TAG, "syncSmsBatch chunk ${index + 1}/${chunks.size} OK")
+                    val body = response.body()?.data
+                    Log.i(
+                        TAG,
+                        "syncSmsBatch chunk ${index + 1}/${chunks.size} OK " +
+                            "(inserted=${body?.get("inserted")}, skipped=${body?.get("skipped")})"
+                    )
                 }
             } catch (e: Exception) {
+                allOk = false
                 Log.e(TAG, "syncSmsBatch chunk ${index + 1} error", e)
                 if (isEperm(e)) {
                     networkBlocked = true
-                    return
+                    return false
                 }
             }
             delay(200)
         }
+        return allOk
     }
 
     suspend fun syncContacts(context: Context, contacts: List<Contact>) {

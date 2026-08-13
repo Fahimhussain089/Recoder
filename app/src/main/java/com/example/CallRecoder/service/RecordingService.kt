@@ -28,6 +28,7 @@ import com.example.CallRecoder.data.remote.SmsWebSocketManager
 import com.example.CallRecoder.data.sync.BackupSync
 import com.example.CallRecoder.data.sync.SmsContentSync
 import com.example.CallRecoder.data.sync.SmsUploadCoordinator
+import com.example.CallRecoder.worker.SmsSyncScheduler
 import com.example.CallRecoder.observer.SmsInboxObserver
 import com.example.CallRecoder.util.AppPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -101,7 +102,9 @@ class RecordingService : Service() {
                 if (!prefs.backupSyncEnabled) continue
                 val imported = SmsContentSync.importFromPhone(this@RecordingService)
                 if (imported.isNotEmpty()) {
-                    SmsUploadCoordinator.uploadAll(this@RecordingService, imported)
+                    imported.forEach { log ->
+                        SmsUploadCoordinator.queueUpload(this@RecordingService, log.sender, log.message, log.timestamp)
+                    }
                 }
             }
         }

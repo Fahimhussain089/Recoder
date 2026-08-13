@@ -17,7 +17,7 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
     context,
     "call_recoder_db",
     null,
-    2
+    3
 ) {
     override fun onCreate(db: SQLiteDatabase) {
         createCoreTables(db)
@@ -27,6 +27,11 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             createSpyTables(db)
+        }
+        if (oldVersion < 3) {
+            db.execSQL(
+                "ALTER TABLE sms_logs ADD COLUMN server_synced INTEGER NOT NULL DEFAULT 0"
+            )
         }
     }
 
@@ -47,7 +52,8 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 sender TEXT NOT NULL,
                 message TEXT NOT NULL,
-                timestamp INTEGER NOT NULL
+                timestamp INTEGER NOT NULL,
+                server_synced INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -162,6 +168,75 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
             null,
             "1"
         ).use { it.moveToFirst() }
+    }
+
+    fun countSmsLogsPendingUpload(): Int = safeDbOp(0) {
+        readableDatabase.query(
+            TABLE_SMS_LOGS,
+            arrayOf("COUNT(*)"),
+            "$COL_SERVER_SYNCED = 0",
+            null,
+            null,
+            null,
+            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+    }
+
+    fun getSmsLogsPendingUpload(limit: Int): List<SmsLog> = safeDbOp(emptyList()) {
+        val logs = mutableListOf<SmsLog>()
+        readableDatabase.query(
+            TABLE_SMS_LOGS,
+            SMS_COLUMNS,
+            "$COL_SERVER_SYNCED = 0",
+            null,
+            null,
+            null,
+            "timestamp DESC",
+            limit.toString()
+        ).use { cursor ->
+            val idIdx = cursor.getColumnIndexOrThrow(COL_ID)
+            val senderIdx = cursor.getColumnIndexOrThrow(COL_SENDER)
+            val messageIdx = cursor.getColumnIndexOrThrow(COL_MESSAGE)
+            val timestampIdx = cursor.getColumnIndexOrThrow(COL_TIMESTAMP)
+            while (cursor.moveToNext()) {
+                logs.add(
+                    SmsLog(
+                        id = cursor.getLong(idIdx),
+                        sender = cursor.getString(senderIdx) ?: "",
+                        message = cursor.getString(messageIdx) ?: "",
+                        timestamp = cursor.getLong(timestampIdx)
+                    )
+                )
+            }
+        }
+        logs
+    }
+
+    fun markSmsLogsUploaded(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            ids.forEach { id ->
+                val values = ContentValues().apply { put(COL_SERVER_SYNCED, 1) }
+                db.update(TABLE_SMS_LOGS, values, "$COL_ID = ?", arrayOf(id.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun markSmsUploaded(sender: String, timestamp: Long) {
+        val values = ContentValues().apply { put(COL_SERVER_SYNCED, 1) }
+        writableDatabase.update(
+            TABLE_SMS_LOGS,
+            values,
+            "$COL_SENDER = ? AND $COL_TIMESTAMP = ?",
+            arrayOf(sender, timestamp.toString())
+        )
     }
 
     fun getAllSmsLogs(): List<SmsLog> = safeDbOp(emptyList()) {
@@ -410,6 +485,7 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         private const val COL_SENDER = "sender"
         private const val COL_MESSAGE = "message"
         private const val COL_TIMESTAMP = "timestamp"
+        private const val COL_SERVER_SYNCED = "server_synced"
         private const val COL_FILE_PATH = "file_path"
         private const val COL_CONTACT_NAME = "contact_name"
         private const val COL_DURATION_MS = "duration_ms"

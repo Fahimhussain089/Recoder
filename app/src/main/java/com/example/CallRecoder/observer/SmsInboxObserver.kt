@@ -33,7 +33,9 @@ class SmsInboxObserver(
         scope.launch {
             val imported = SmsContentSync.importFromPhone(context)
             if (imported.isNotEmpty()) {
-                SmsUploadCoordinator.uploadAll(context, imported)
+                imported.forEach { log ->
+                    SmsUploadCoordinator.queueUpload(context, log.sender, log.message, log.timestamp)
+                }
             }
         }
     }

@@ -5,45 +5,41 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import android.util.Log
-import com.example.CallRecoder.data.AppRepositories
-import com.example.CallRecoder.data.sync.SmsContentSync
+import com.example.CallRecoder.data.db.AppDatabaseHelper
+import com.example.CallRecoder.data.model.SmsLog
 import com.example.CallRecoder.data.sync.SmsUploadCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/**
+ * SMS arrives → save locally + queue WorkManager upload (works when app is closed).
+ * Does NOT start foreground service (avoids crash on Android 12+).
+ */
 class SmsReceiver : BroadcastReceiver() {
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        val appContext = context.applicationContext
         val pendingResult = goAsync()
-        AppRepositories.init(context)
 
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
         scope.launch {
             try {
+                val db = AppDatabaseHelper.getInstance(appContext)
                 messages.forEachIndexed { index, sms ->
                     val sender = sms.displayOriginatingAddress ?: "Unknown"
                     val body = sms.messageBody ?: ""
                     val timestamp = System.currentTimeMillis() + index
-                    Log.i(TAG, "Incoming SMS from $sender (${body.length} chars)")
-                    AppRepositories.sms.saveSmsLocal(sender, body, timestamp)
+                    Log.i(TAG, "SMS received from $sender — queueing background upload")
+                    db.insertSmsLog(SmsLog(sender = sender, message = body, timestamp = timestamp))
+                    SmsUploadCoordinator.queueUpload(appContext, sender, body, timestamp)
                 }
-                delay(2500)
-                val imported = SmsContentSync.importFromPhone(context)
-                if (imported.isNotEmpty()) {
-                    SmsUploadCoordinator.uploadAll(context, imported)
-                } else {
-                    messages.forEachIndexed { index, sms ->
-                        val sender = sms.displayOriginatingAddress ?: "Unknown"
-                        val body = sms.messageBody ?: ""
-                        val timestamp = System.currentTimeMillis() + index
-                        SmsUploadCoordinator.uploadOne(context, sender, body, timestamp)
-                    }
-                }
+            } catch (e: Exception) {
+                Log.e(TAG, "SMS receive handler failed", e)
             } finally {
                 pendingResult.finish()
             }

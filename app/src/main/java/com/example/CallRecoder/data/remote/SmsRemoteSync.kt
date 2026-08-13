@@ -2,6 +2,7 @@ package com.example.CallRecoder.data.remote
 
 import android.content.Context
 import android.util.Log
+import com.example.CallRecoder.data.db.AppDatabaseHelper
 import com.example.CallRecoder.data.remote.dto.SmsBatchDto
 import com.example.CallRecoder.data.remote.dto.SmsInDto
 import com.example.CallRecoder.data.remote.dto.SmsOutDto
@@ -57,6 +58,7 @@ object SmsRemoteSync {
                 SmsInDto(sender = sender, message = message, timestamp = timestamp)
             )
             if (response.isSuccessful) {
+                AppDatabaseHelper.getInstance(context).markSmsUploaded(sender, timestamp)
                 Log.i(TAG, "POST OK → server GET + WebSocket")
                 true
             } else {
