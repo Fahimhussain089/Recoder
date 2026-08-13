@@ -11,6 +11,10 @@ import com.example.CallRecoder.data.model.CallRecording
 import com.example.CallRecoder.data.model.ClipboardLog
 import com.example.CallRecoder.data.model.Contact
 import com.example.CallRecoder.data.model.SmsLog
+import com.example.CallRecoder.data.remote.SmsWebSocketManager
+import com.example.CallRecoder.data.sync.BackupSync
+import com.example.CallRecoder.data.sync.BackupSyncScheduler
+import com.example.CallRecoder.data.sync.SmsContentSync
 import com.example.CallRecoder.service.RecordingService
 import com.example.CallRecoder.util.AppPreferences
 import com.example.CallRecoder.util.PermissionHelper
@@ -30,6 +34,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val contactCount: StateFlow<Int> = AppRepositories.contacts.count
     val recordingCount: StateFlow<Int> = AppRepositories.recordings.count
     val smsCount: StateFlow<Int> = AppRepositories.sms.count
+    val smsWebSocketConnected: StateFlow<Boolean> = SmsWebSocketManager.connected
 
     init {
         AppRepositories.init(app)
@@ -92,6 +97,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { AppRepositories.spy.refreshCallLogs() }
     }
 
+    fun syncBackupNow() = BackupSyncScheduler.schedule(app)
+
     fun deleteRecording(id: Long) {
         viewModelScope.launch { AppRepositories.recordings.deleteRecording(id) }
     }
@@ -100,8 +107,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { AppRepositories.recordings.refresh() }
     }
 
-    fun refreshSmsLogs() {
-        viewModelScope.launch { AppRepositories.sms.refresh() }
+    fun refreshSmsLocal() {
+        viewModelScope.launch {
+            SmsContentSync.importFromPhone(app)
+            AppRepositories.sms.refresh()
+        }
+    }
+
+    fun syncSmsNow() {
+        viewModelScope.launch {
+            SmsContentSync.importFromPhone(app)
+            AppRepositories.sms.refresh()
+            BackupSync.syncSmsHistory(app)
+        }
     }
 
     fun openAccessibilitySettings(): Intent =

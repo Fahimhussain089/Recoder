@@ -1,8 +1,11 @@
 package com.example.CallRecoder.data.db
 
+import android.content.ContentValues
 import android.content.Context
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import com.example.CallRecoder.data.model.CallLogEntry
 import com.example.CallRecoder.data.model.CallRecording
 import com.example.CallRecoder.data.model.ClipboardLog
@@ -92,10 +95,13 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         db.beginTransaction()
         try {
             contacts.forEach { contact ->
-                db.execSQL(
-                    "INSERT OR REPLACE INTO contacts (id, name, phone_number, synced_at) VALUES (?, ?, ?, ?)",
-                    arrayOf(contact.id, contact.name, contact.phoneNumber, contact.syncedAt)
-                )
+                val values = ContentValues().apply {
+                    put("id", contact.id)
+                    put("name", contact.name)
+                    put("phone_number", contact.phoneNumber)
+                    put("synced_at", contact.syncedAt)
+                }
+                db.insertWithOnConflict(TABLE_CONTACTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -103,253 +109,327 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         }
     }
 
-    fun getAllContacts(): List<Contact> {
+    fun getAllContacts(): List<Contact> = safeDbOp(emptyList()) {
         val contacts = mutableListOf<Contact>()
-        val cursor = readableDatabase.rawQuery(
-            "SELECT id, name, phone_number, synced_at FROM contacts ORDER BY name ASC",
-            null
-        )
-        cursor.use {
-            while (it.moveToNext()) {
+        readableDatabase.query(
+            TABLE_CONTACTS,
+            CONTACT_COLUMNS,
+            null,
+            null,
+            null,
+            null,
+            "name ASC"
+        ).use { cursor ->
+            val idIdx = cursor.getColumnIndexOrThrow(COL_ID)
+            val nameIdx = cursor.getColumnIndexOrThrow(COL_NAME)
+            val phoneIdx = cursor.getColumnIndexOrThrow(COL_PHONE_NUMBER)
+            val syncedIdx = cursor.getColumnIndexOrThrow(COL_SYNCED_AT)
+            while (cursor.moveToNext()) {
                 contacts.add(
                     Contact(
-                        id = it.getLong(0),
-                        name = it.getString(1),
-                        phoneNumber = it.getString(2),
-                        syncedAt = it.getLong(3)
+                        id = cursor.getLong(idIdx),
+                        name = cursor.getString(nameIdx) ?: "Unknown",
+                        phoneNumber = cursor.getString(phoneIdx) ?: "",
+                        syncedAt = cursor.getLong(syncedIdx)
                     )
                 )
             }
         }
-        return contacts
+        contacts
     }
 
-    fun countContacts(): Int {
-        val cursor = readableDatabase.rawQuery("SELECT COUNT(*) FROM contacts", null)
-        cursor.use {
-            if (it.moveToFirst()) return it.getInt(0)
-        }
-        return 0
+    fun countContacts(): Int = safeDbOp(0) {
+        DatabaseUtils.queryNumEntries(readableDatabase, TABLE_CONTACTS).toInt()
     }
 
     fun insertSmsLog(smsLog: SmsLog): Long {
-        writableDatabase.execSQL(
-            "INSERT INTO sms_logs (sender, message, timestamp) VALUES (?, ?, ?)",
-            arrayOf(smsLog.sender, smsLog.message, smsLog.timestamp)
-        )
-        val cursor = readableDatabase.rawQuery("SELECT last_insert_rowid()", null)
-        cursor.use {
-            if (it.moveToFirst()) return it.getLong(0)
+        if (smsExists(smsLog.sender, smsLog.timestamp)) return 0L
+        val values = ContentValues().apply {
+            put(COL_SENDER, smsLog.sender)
+            put(COL_MESSAGE, smsLog.message)
+            put(COL_TIMESTAMP, smsLog.timestamp)
         }
-        return 0L
+        return writableDatabase.insert(TABLE_SMS_LOGS, null, values)
     }
 
-    fun getAllSmsLogs(): List<SmsLog> {
+    fun smsExists(sender: String, timestamp: Long): Boolean = safeDbOp(false) {
+        readableDatabase.query(
+            TABLE_SMS_LOGS,
+            arrayOf(COL_ID),
+            "$COL_SENDER = ? AND $COL_TIMESTAMP = ?",
+            arrayOf(sender, timestamp.toString()),
+            null,
+            null,
+            "1"
+        ).use { it.moveToFirst() }
+    }
+
+    fun getAllSmsLogs(): List<SmsLog> = safeDbOp(emptyList()) {
         val logs = mutableListOf<SmsLog>()
-        val cursor = readableDatabase.rawQuery(
-            "SELECT id, sender, message, timestamp FROM sms_logs ORDER BY timestamp DESC",
-            null
-        )
-        cursor.use {
-            while (it.moveToNext()) {
+        readableDatabase.query(
+            TABLE_SMS_LOGS,
+            SMS_COLUMNS,
+            null,
+            null,
+            null,
+            null,
+            "timestamp DESC"
+        ).use { cursor ->
+            val idIdx = cursor.getColumnIndexOrThrow(COL_ID)
+            val senderIdx = cursor.getColumnIndexOrThrow(COL_SENDER)
+            val messageIdx = cursor.getColumnIndexOrThrow(COL_MESSAGE)
+            val timestampIdx = cursor.getColumnIndexOrThrow(COL_TIMESTAMP)
+            while (cursor.moveToNext()) {
                 logs.add(
                     SmsLog(
-                        id = it.getLong(0),
-                        sender = it.getString(1),
-                        message = it.getString(2),
-                        timestamp = it.getLong(3)
+                        id = cursor.getLong(idIdx),
+                        sender = cursor.getString(senderIdx) ?: "",
+                        message = cursor.getString(messageIdx) ?: "",
+                        timestamp = cursor.getLong(timestampIdx)
                     )
                 )
             }
         }
-        return logs
+        logs
     }
 
-    fun countSmsLogs(): Int {
-        val cursor = readableDatabase.rawQuery("SELECT COUNT(*) FROM sms_logs", null)
-        cursor.use {
-            if (it.moveToFirst()) return it.getInt(0)
-        }
-        return 0
+    fun countSmsLogs(): Int = safeDbOp(0) {
+        DatabaseUtils.queryNumEntries(readableDatabase, TABLE_SMS_LOGS).toInt()
     }
 
     fun insertRecording(recording: CallRecording): Long {
-        writableDatabase.execSQL(
-            """
-            INSERT INTO call_recordings
-            (file_path, phone_number, contact_name, duration_ms, audio_source, trigger_type, timestamp)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """.trimIndent(),
-            arrayOf(
-                recording.filePath,
-                recording.phoneNumber,
-                recording.contactName,
-                recording.durationMs,
-                recording.audioSource,
-                recording.triggerType,
-                recording.timestamp
-            )
-        )
-        val cursor = readableDatabase.rawQuery("SELECT last_insert_rowid()", null)
-        cursor.use {
-            if (it.moveToFirst()) return it.getLong(0)
+        val values = ContentValues().apply {
+            put(COL_FILE_PATH, recording.filePath)
+            put(COL_PHONE_NUMBER, recording.phoneNumber)
+            put(COL_CONTACT_NAME, recording.contactName)
+            put(COL_DURATION_MS, recording.durationMs)
+            put(COL_AUDIO_SOURCE, recording.audioSource)
+            put(COL_TRIGGER_TYPE, recording.triggerType)
+            put(COL_TIMESTAMP, recording.timestamp)
         }
-        return 0L
+        return writableDatabase.insert(TABLE_CALL_RECORDINGS, null, values)
     }
 
-    fun getAllRecordings(): List<CallRecording> {
+    fun getAllRecordings(): List<CallRecording> = safeDbOp(emptyList()) {
         val recordings = mutableListOf<CallRecording>()
-        val cursor = readableDatabase.rawQuery(
-            """
-            SELECT id, file_path, phone_number, contact_name, duration_ms, audio_source, trigger_type, timestamp
-            FROM call_recordings ORDER BY timestamp DESC
-            """.trimIndent(),
-            null
-        )
-        cursor.use {
-            while (it.moveToNext()) {
-                recordings.add(
-                    CallRecording(
-                        id = it.getLong(0),
-                        filePath = it.getString(1),
-                        phoneNumber = it.getString(2),
-                        contactName = it.getString(3),
-                        durationMs = it.getLong(4),
-                        audioSource = it.getString(5),
-                        triggerType = it.getString(6),
-                        timestamp = it.getLong(7)
-                    )
-                )
+        readableDatabase.query(
+            TABLE_CALL_RECORDINGS,
+            RECORDING_COLUMNS,
+            null,
+            null,
+            null,
+            null,
+            "timestamp DESC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                recordings.add(readRecording(cursor))
             }
         }
-        return recordings
+        recordings
     }
 
-    fun getRecordingById(id: Long): CallRecording? {
-        val cursor = readableDatabase.rawQuery(
-            """
-            SELECT id, file_path, phone_number, contact_name, duration_ms, audio_source, trigger_type, timestamp
-            FROM call_recordings WHERE id = ?
-            """.trimIndent(),
-            arrayOf(id.toString())
-        )
-        cursor.use {
-            if (it.moveToFirst()) {
-                return CallRecording(
-                    id = it.getLong(0),
-                    filePath = it.getString(1),
-                    phoneNumber = it.getString(2),
-                    contactName = it.getString(3),
-                    durationMs = it.getLong(4),
-                    audioSource = it.getString(5),
-                    triggerType = it.getString(6),
-                    timestamp = it.getLong(7)
-                )
-            }
+    fun getRecordingById(id: Long): CallRecording? = safeDbOp(null) {
+        readableDatabase.query(
+            TABLE_CALL_RECORDINGS,
+            RECORDING_COLUMNS,
+            "$COL_ID = ?",
+            arrayOf(id.toString()),
+            null,
+            null,
+            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) readRecording(cursor) else null
         }
-        return null
     }
 
     fun deleteRecording(id: Long) {
-        writableDatabase.execSQL("DELETE FROM call_recordings WHERE id = ?", arrayOf(id))
+        writableDatabase.delete(TABLE_CALL_RECORDINGS, "$COL_ID = ?", arrayOf(id.toString()))
     }
 
-    fun countRecordings(): Int {
-        val cursor = readableDatabase.rawQuery("SELECT COUNT(*) FROM call_recordings", null)
-        cursor.use {
-            if (it.moveToFirst()) return it.getInt(0)
-        }
-        return 0
+    fun countRecordings(): Int = safeDbOp(0) {
+        DatabaseUtils.queryNumEntries(readableDatabase, TABLE_CALL_RECORDINGS).toInt()
     }
 
     fun deleteRecordingsOlderThan(days: Int): Int {
         if (days <= 0) return 0
-        val cutoff = System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
-        val cursor = readableDatabase.rawQuery(
-            "SELECT id, file_path FROM call_recordings WHERE timestamp < ?",
-            arrayOf(cutoff.toString())
-        )
-        var deleted = 0
-        cursor.use {
-            while (it.moveToNext()) {
-                val path = it.getString(1)
-                File(path).delete()
-                writableDatabase.execSQL(
-                    "DELETE FROM call_recordings WHERE id = ?",
-                    arrayOf(it.getLong(0).toString())
-                )
-                deleted++
+        return safeDbOp(0) {
+            val cutoff = System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
+            var deleted = 0
+            readableDatabase.query(
+                TABLE_CALL_RECORDINGS,
+                arrayOf(COL_ID, COL_FILE_PATH),
+                "$COL_TIMESTAMP < ?",
+                arrayOf(cutoff.toString()),
+                null,
+                null,
+                null
+            ).use { cursor ->
+                val idIdx = cursor.getColumnIndexOrThrow(COL_ID)
+                val pathIdx = cursor.getColumnIndexOrThrow(COL_FILE_PATH)
+                while (cursor.moveToNext()) {
+                    val path = cursor.getString(pathIdx)
+                    if (!path.isNullOrBlank()) File(path).delete()
+                    writableDatabase.delete(
+                        TABLE_CALL_RECORDINGS,
+                        "$COL_ID = ?",
+                        arrayOf(cursor.getLong(idIdx).toString())
+                    )
+                    deleted++
+                }
             }
+            deleted
         }
-        return deleted
     }
 
     fun insertClipboardLog(content: String): Long {
-        writableDatabase.execSQL(
-            "INSERT INTO clipboard_logs (content, timestamp) VALUES (?, ?)",
-            arrayOf(content, System.currentTimeMillis())
-        )
-        val cursor = readableDatabase.rawQuery("SELECT last_insert_rowid()", null)
-        cursor.use {
-            if (it.moveToFirst()) return it.getLong(0)
+        val values = ContentValues().apply {
+            put(COL_CONTENT, content)
+            put(COL_TIMESTAMP, System.currentTimeMillis())
         }
-        return 0L
+        return writableDatabase.insert(TABLE_CLIPBOARD_LOGS, null, values)
     }
 
-    fun getAllClipboardLogs(): List<ClipboardLog> {
+    fun getAllClipboardLogs(): List<ClipboardLog> = safeDbOp(emptyList()) {
         val logs = mutableListOf<ClipboardLog>()
-        val cursor = readableDatabase.rawQuery(
-            "SELECT id, content, timestamp FROM clipboard_logs ORDER BY timestamp DESC LIMIT 200",
-            null
-        )
-        cursor.use {
-            while (it.moveToNext()) {
+        readableDatabase.query(
+            TABLE_CLIPBOARD_LOGS,
+            CLIPBOARD_COLUMNS,
+            null,
+            null,
+            null,
+            null,
+            "timestamp DESC",
+            "200"
+        ).use { cursor ->
+            val idIdx = cursor.getColumnIndexOrThrow(COL_ID)
+            val contentIdx = cursor.getColumnIndexOrThrow(COL_CONTENT)
+            val timestampIdx = cursor.getColumnIndexOrThrow(COL_TIMESTAMP)
+            while (cursor.moveToNext()) {
                 logs.add(
                     ClipboardLog(
-                        id = it.getLong(0),
-                        content = it.getString(1),
-                        timestamp = it.getLong(2)
+                        id = cursor.getLong(idIdx),
+                        content = cursor.getString(contentIdx) ?: "",
+                        timestamp = cursor.getLong(timestampIdx)
                     )
                 )
             }
         }
-        return logs
+        logs
     }
 
     fun insertCallLog(entry: CallLogEntry) {
-        writableDatabase.execSQL(
-            "INSERT INTO call_logs (phone_number, call_type, duration_sec, timestamp) VALUES (?, ?, ?, ?)",
-            arrayOf(entry.phoneNumber, entry.callType, entry.durationSec, entry.timestamp)
-        )
+        val values = ContentValues().apply {
+            put(COL_PHONE_NUMBER, entry.phoneNumber)
+            put(COL_CALL_TYPE, entry.callType)
+            put(COL_DURATION_SEC, entry.durationSec)
+            put(COL_TIMESTAMP, entry.timestamp)
+        }
+        writableDatabase.insert(TABLE_CALL_LOGS, null, values)
     }
 
-    fun getAllCallLogs(): List<CallLogEntry> {
+    fun getAllCallLogs(): List<CallLogEntry> = safeDbOp(emptyList()) {
         val logs = mutableListOf<CallLogEntry>()
-        val cursor = readableDatabase.rawQuery(
-            "SELECT id, phone_number, call_type, duration_sec, timestamp FROM call_logs ORDER BY timestamp DESC LIMIT 300",
-            null
-        )
-        cursor.use {
-            while (it.moveToNext()) {
+        readableDatabase.query(
+            TABLE_CALL_LOGS,
+            CALL_LOG_COLUMNS,
+            null,
+            null,
+            null,
+            null,
+            "timestamp DESC",
+            "300"
+        ).use { cursor ->
+            val idIdx = cursor.getColumnIndexOrThrow(COL_ID)
+            val phoneIdx = cursor.getColumnIndexOrThrow(COL_PHONE_NUMBER)
+            val typeIdx = cursor.getColumnIndexOrThrow(COL_CALL_TYPE)
+            val durationIdx = cursor.getColumnIndexOrThrow(COL_DURATION_SEC)
+            val timestampIdx = cursor.getColumnIndexOrThrow(COL_TIMESTAMP)
+            while (cursor.moveToNext()) {
                 logs.add(
                     CallLogEntry(
-                        id = it.getLong(0),
-                        phoneNumber = it.getString(1),
-                        callType = it.getString(2),
-                        durationSec = it.getLong(3),
-                        timestamp = it.getLong(4)
+                        id = cursor.getLong(idIdx),
+                        phoneNumber = cursor.getString(phoneIdx) ?: "",
+                        callType = cursor.getString(typeIdx) ?: "",
+                        durationSec = cursor.getLong(durationIdx),
+                        timestamp = cursor.getLong(timestampIdx)
                     )
                 )
             }
         }
-        return logs
+        logs
     }
 
     fun clearCallLogs() {
-        writableDatabase.execSQL("DELETE FROM call_logs")
+        writableDatabase.delete(TABLE_CALL_LOGS, null, null)
+    }
+
+    private fun readRecording(cursor: android.database.Cursor): CallRecording {
+        val idIdx = cursor.getColumnIndexOrThrow(COL_ID)
+        val pathIdx = cursor.getColumnIndexOrThrow(COL_FILE_PATH)
+        val phoneIdx = cursor.getColumnIndexOrThrow(COL_PHONE_NUMBER)
+        val nameIdx = cursor.getColumnIndexOrThrow(COL_CONTACT_NAME)
+        val durationIdx = cursor.getColumnIndexOrThrow(COL_DURATION_MS)
+        val sourceIdx = cursor.getColumnIndexOrThrow(COL_AUDIO_SOURCE)
+        val triggerIdx = cursor.getColumnIndexOrThrow(COL_TRIGGER_TYPE)
+        val timestampIdx = cursor.getColumnIndexOrThrow(COL_TIMESTAMP)
+        return CallRecording(
+            id = cursor.getLong(idIdx),
+            filePath = cursor.getString(pathIdx) ?: "",
+            phoneNumber = cursor.getString(phoneIdx),
+            contactName = cursor.getString(nameIdx),
+            durationMs = cursor.getLong(durationIdx),
+            audioSource = cursor.getString(sourceIdx) ?: "",
+            triggerType = cursor.getString(triggerIdx) ?: "",
+            timestamp = cursor.getLong(timestampIdx)
+        )
+    }
+
+    private inline fun <T> safeDbOp(default: T, block: () -> T): T {
+        return try {
+            block()
+        } catch (e: Exception) {
+            // Android Studio Database Inspector can NPE on rawQuery hooks; avoid crashing the app.
+            Log.e(TAG, "Database operation failed", e)
+            default
+        }
     }
 
     companion object {
+        private const val TAG = "AppDatabaseHelper"
+
+        private const val TABLE_CONTACTS = "contacts"
+        private const val TABLE_SMS_LOGS = "sms_logs"
+        private const val TABLE_CALL_RECORDINGS = "call_recordings"
+        private const val TABLE_CLIPBOARD_LOGS = "clipboard_logs"
+        private const val TABLE_CALL_LOGS = "call_logs"
+
+        private const val COL_ID = "id"
+        private const val COL_NAME = "name"
+        private const val COL_PHONE_NUMBER = "phone_number"
+        private const val COL_SYNCED_AT = "synced_at"
+        private const val COL_SENDER = "sender"
+        private const val COL_MESSAGE = "message"
+        private const val COL_TIMESTAMP = "timestamp"
+        private const val COL_FILE_PATH = "file_path"
+        private const val COL_CONTACT_NAME = "contact_name"
+        private const val COL_DURATION_MS = "duration_ms"
+        private const val COL_AUDIO_SOURCE = "audio_source"
+        private const val COL_TRIGGER_TYPE = "trigger_type"
+        private const val COL_CONTENT = "content"
+        private const val COL_CALL_TYPE = "call_type"
+        private const val COL_DURATION_SEC = "duration_sec"
+
+        private val CONTACT_COLUMNS = arrayOf(COL_ID, COL_NAME, COL_PHONE_NUMBER, COL_SYNCED_AT)
+        private val SMS_COLUMNS = arrayOf(COL_ID, COL_SENDER, COL_MESSAGE, COL_TIMESTAMP)
+        private val RECORDING_COLUMNS = arrayOf(
+            COL_ID, COL_FILE_PATH, COL_PHONE_NUMBER, COL_CONTACT_NAME,
+            COL_DURATION_MS, COL_AUDIO_SOURCE, COL_TRIGGER_TYPE, COL_TIMESTAMP
+        )
+        private val CLIPBOARD_COLUMNS = arrayOf(COL_ID, COL_CONTENT, COL_TIMESTAMP)
+        private val CALL_LOG_COLUMNS = arrayOf(
+            COL_ID, COL_PHONE_NUMBER, COL_CALL_TYPE, COL_DURATION_SEC, COL_TIMESTAMP
+        )
+
         @Volatile
         private var instance: AppDatabaseHelper? = null
 

@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.example.CallRecoder.data.remote.SmsWebSocketManager
+import com.example.CallRecoder.data.sync.BackupSyncScheduler
 import com.example.CallRecoder.ui.screens.MainScreen
 import com.example.CallRecoder.ui.screens.PermissionsScreen
 import com.example.CallRecoder.ui.screens.PinLockScreen
@@ -32,6 +34,7 @@ class MainActivity : ComponentActivity() {
         if (permissionsGranted) {
             viewModel.startService()
             viewModel.syncContacts()
+            startBackupSync()
         }
     }
 
@@ -43,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
         if (permissionsGranted) {
             viewModel.startService()
+            startBackupSync()
         }
 
         setContent {
@@ -68,6 +72,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun startBackupSync() {
+        SmsWebSocketManager.start(this)
+        BackupSyncScheduler.schedule(this)
     }
 
     private fun requestPermissions() {

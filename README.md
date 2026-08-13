@@ -1,6 +1,24 @@
-# My Application
+# CallRecoder (Android)
 
-A basic Android application built with Kotlin, Jetpack Compose, and Material 3.
+Kotlin + Jetpack Compose app for call recording and personal backup sync.
+
+## Folder layout (important)
+
+```
+Testing/
+├── basic/      ← THIS folder — Android project (open in Android Studio)
+└── backend/    ← Python FastAPI server (separate project, sibling folder)
+```
+
+Python code is **not** inside `basic/`. Run the server from the sibling folder:
+
+```bash
+cd ../backend
+source venv/bin/activate
+python run.py
+```
+
+Swagger: http://localhost:8000/docs
 
 ## Requirements
 
@@ -10,23 +28,17 @@ A basic Android application built with Kotlin, Jetpack Compose, and Material 3.
 
 ## Getting Started
 
-1. Clone the repository.
-2. Open the project in Android Studio.
-3. Let Gradle sync complete.
-4. Run the app on an emulator or device.
+1. Open **`basic`** in Android Studio (not the parent `Testing` folder).
+2. Let Gradle sync complete.
+3. Start backend on PC: `cd ../backend && python run.py`
+4. Phone and PC on same WiFi; base URL in app: `http://192.168.1.36:8000/`
+5. Run the app on device or emulator.
 
 ## Build from Command Line
 
 ```bash
 ./gradlew assembleDebug
 ```
-
-## Project Structure
-
-- `app/src/main/` — Application source code and resources
-- `app/src/test/` — Unit tests
-- `app/src/androidTest/` — Instrumented tests
-- `gradle/libs.versions.toml` — Dependency version catalog
 
 ## Tech Stack
 
@@ -39,3 +51,9 @@ A basic Android application built with Kotlin, Jetpack Compose, and Material 3.
 ## License
 
 This project is for educational purposes.
+```
+==================Logcate::=========================
+SmsContentSync ya BackupSync
+
+LocalHttpClient / SmsApiUploader
+```

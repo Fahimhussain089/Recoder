@@ -474,9 +474,10 @@ private fun ContactItem(contact: Contact) {
 @Composable
 fun SmsScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val smsLogs by viewModel.smsLogs.collectAsState()
+    val wsConnected by viewModel.smsWebSocketConnected.collectAsState()
 
     LaunchedEffect(Unit) {
-        viewModel.refreshSmsLogs()
+        viewModel.refreshSmsLocal()
     }
 
     LazyColumn(
@@ -484,6 +485,13 @@ fun SmsScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        item {
+            Text(
+                text = if (wsConnected) "● Live monitor on (polls server every 12s)" else "○ Server offline — check WiFi",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (wsConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            )
+        }
         if (smsLogs.isEmpty()) {
             item { Text("No SMS logs yet. Incoming messages will appear here.") }
         }

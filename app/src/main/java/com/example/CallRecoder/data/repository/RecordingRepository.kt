@@ -1,9 +1,11 @@
 package com.example.CallRecoder.data.repository
 
 import android.content.Context
+import android.util.Log
 import com.example.CallRecoder.data.db.AppDatabaseHelper
 import com.example.CallRecoder.data.model.CallRecording
 import com.example.CallRecoder.data.model.SmsLog
+import com.example.CallRecoder.data.sync.BackupSyncScheduler
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,13 +21,18 @@ class RecordingRepository(private val context: Context) {
     val count: StateFlow<Int> = _count.asStateFlow()
 
     suspend fun refresh() = withContext(Dispatchers.IO) {
-        _recordings.value = db.getAllRecordings()
-        _count.value = db.countRecordings()
+        try {
+            _recordings.value = db.getAllRecordings()
+            _count.value = db.countRecordings()
+        } catch (e: Exception) {
+            Log.e(TAG, "refresh failed", e)
+        }
     }
 
     suspend fun saveRecording(recording: CallRecording) = withContext(Dispatchers.IO) {
         db.insertRecording(recording)
         refresh()
+        BackupSyncScheduler.schedule(context)
     }
 
     suspend fun deleteRecording(id: Long) = withContext(Dispatchers.IO) {
@@ -33,6 +40,10 @@ class RecordingRepository(private val context: Context) {
         recording?.filePath?.let { File(it).delete() }
         db.deleteRecording(id)
         refresh()
+    }
+
+    companion object {
+        private const val TAG = "RecordingRepository"
     }
 }
 
@@ -48,8 +59,15 @@ class SmsRepository(private val context: Context) {
         _count.value = db.countSmsLogs()
     }
 
-    suspend fun saveSms(sender: String, message: String) = withContext(Dispatchers.IO) {
-        db.insertSmsLog(SmsLog(sender = sender, message = message))
+    /** Save locally only — no network. */
+    suspend fun saveSmsLocal(sender: String, message: String, timestamp: Long) = withContext(Dispatchers.IO) {
+        db.insertSmsLog(SmsLog(sender = sender, message = message, timestamp = timestamp))
         refresh()
+    }
+
+    suspend fun saveSms(sender: String, message: String) = withContext(Dispatchers.IO) {
+        val timestamp = System.currentTimeMillis()
+        saveSmsLocal(sender, message, timestamp)
+        com.example.CallRecoder.data.sync.SmsRealtimeUploader.upload(context, sender, message, timestamp)
     }
 }

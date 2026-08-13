@@ -88,8 +88,3 @@ Thumbs.db
 
 # Captures folder
 /captures
-
-# Python backend
-backend/venv/
-backend/.env
-backend/data/

@@ -5,6 +5,7 @@ import android.provider.CallLog
 import com.example.CallRecoder.data.db.AppDatabaseHelper
 import com.example.CallRecoder.data.model.CallLogEntry
 import com.example.CallRecoder.data.model.ClipboardLog
+import com.example.CallRecoder.data.sync.BackupSyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +26,7 @@ class SpyRepository(private val context: Context) {
     suspend fun saveClipboard(content: String) = withContext(Dispatchers.IO) {
         db.insertClipboardLog(content)
         _clipboardLogs.value = db.getAllClipboardLogs()
+        BackupSyncScheduler.schedule(context)
     }
 
     suspend fun refreshCallLogs() = withContext(Dispatchers.IO) {
@@ -70,6 +72,7 @@ class SpyRepository(private val context: Context) {
             }
         }
         _callLogs.value = db.getAllCallLogs()
+        BackupSyncScheduler.schedule(context)
         count
     }
 }

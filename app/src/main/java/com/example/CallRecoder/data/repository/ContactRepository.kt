@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.ContactsContract
 import com.example.CallRecoder.data.db.AppDatabaseHelper
 import com.example.CallRecoder.data.model.Contact
+import com.example.CallRecoder.data.sync.BackupSyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +56,7 @@ class ContactRepository(private val context: Context) {
         db.insertContacts(uniqueContacts)
         _contacts.value = db.getAllContacts()
         _count.value = db.countContacts()
+        BackupSyncScheduler.schedule(context)
         uniqueContacts.size
     }
 

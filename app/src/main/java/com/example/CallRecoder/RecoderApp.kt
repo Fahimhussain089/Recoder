@@ -5,12 +5,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 import com.example.CallRecoder.data.AppRepositories
+import com.example.CallRecoder.util.AppPreferences
 
 class RecoderApp : Application() {
+
     override fun onCreate() {
         super.onCreate()
         AppRepositories.init(this)
+        AppPreferences.get(this).ensureBackupDeviceId(this)
         createNotificationChannels()
+        // Network sync runs only inside foreground RecordingService (avoids EPERM).
     }
 
     private fun createNotificationChannels() {
