@@ -22,6 +22,7 @@ import com.example.CallRecoder.data.remote.dto.DeviceRegisterDto
 import com.example.CallRecoder.data.remote.dto.SmsBatchDto
 import com.example.CallRecoder.data.remote.dto.SmsInDto
 import com.example.CallRecoder.util.AppPreferences
+import com.example.CallRecoder.util.BatteryHelper
 import com.example.CallRecoder.util.NetworkHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -159,6 +160,7 @@ object BackupSync {
     suspend fun syncPendingSmsBackground(context: Context) {
         val prefs = AppPreferences.get(context)
         if (!prefs.backupSyncEnabled) return
+        if (!BatteryHelper.isBatteryOkForSmsSync(context)) return
         if (!NetworkHelper.isOnWifi(context)) {
             Log.w(TAG, "Background SMS sync: WiFi required for local server")
             return
@@ -198,10 +200,6 @@ object BackupSync {
 
         val remaining = db.countSmsLogsPendingUpload()
         Log.i(TAG, "SMS upload pass done: uploaded ~$uploadedThisRun this run, $remaining still pending")
-        if (remaining > 0) {
-            Log.i(TAG, "Scheduling another sync for remaining $remaining SMS")
-            BackupSyncScheduler.schedule(context)
-        }
     }
 
     /** Manual SMS sync from UI — import full inbox then upload all pending. */

@@ -14,8 +14,7 @@ class BootReceiver : BroadcastReceiver() {
         val prefs = AppPreferences.get(context)
         if (!prefs.autoStartOnBoot) return
         if (!PermissionHelper.hasAllPermissions(context)) return
-        SmsSyncScheduler.schedulePeriodic(context)
-        SmsSyncScheduler.enqueueImmediate(context)
+        SmsSyncScheduler.cancelBackgroundJobs(context)
         RecordingService.start(context)
     }
 }

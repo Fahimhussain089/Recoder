@@ -16,6 +16,7 @@ import com.example.CallRecoder.R
 import com.example.CallRecoder.RecoderApp
 import com.example.CallRecoder.data.sync.SmsApiUploader
 import com.example.CallRecoder.data.sync.SmsContentSync
+import com.example.CallRecoder.util.BatteryHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +40,11 @@ class SmsRelayService : Service() {
         }
         val message = intent.getStringExtra(EXTRA_MESSAGE) ?: ""
         val timestamp = intent.getLongExtra(EXTRA_TIMESTAMP, System.currentTimeMillis())
+
+        if (!BatteryHelper.isBatteryOkForSmsSync(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         promoteToForeground()
 

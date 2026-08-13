@@ -26,9 +26,6 @@ import com.example.CallRecoder.spy.BlackScreenActivity
 import com.example.CallRecoder.spy.ClipboardMonitor
 import com.example.CallRecoder.data.remote.SmsWebSocketManager
 import com.example.CallRecoder.data.sync.BackupSync
-import com.example.CallRecoder.data.sync.SmsContentSync
-import com.example.CallRecoder.data.sync.SmsUploadCoordinator
-import com.example.CallRecoder.worker.SmsSyncScheduler
 import com.example.CallRecoder.observer.SmsInboxObserver
 import com.example.CallRecoder.util.AppPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +36,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class RecordingService : Service() {
@@ -56,7 +52,6 @@ class RecordingService : Service() {
     private var callRecordingActive = false
     private var pendingCallRecordJob: Job? = null
     private var smsInboxObserver: SmsInboxObserver? = null
-    private var smsCatchUpJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -70,7 +65,6 @@ class RecordingService : Service() {
         startClipboardMonitor()
         runAutoDelete()
         startSmsInboxObserver()
-        startSmsCatchUp()
         SmsWebSocketManager.start(this)
         _serviceState.value = buildPrefsState()
     }
@@ -91,23 +85,6 @@ class RecordingService : Service() {
     private fun startSmsInboxObserver() {
         smsInboxObserver?.unregister()
         smsInboxObserver = SmsInboxObserver(this).also { it.register() }
-    }
-
-    /** Every 45s: import inbox + upload anything still missing on server. */
-    private fun startSmsCatchUp() {
-        smsCatchUpJob?.cancel()
-        smsCatchUpJob = serviceScope.launch {
-            while (isActive) {
-                delay(45_000)
-                if (!prefs.backupSyncEnabled) continue
-                val imported = SmsContentSync.importFromPhone(this@RecordingService)
-                if (imported.isNotEmpty()) {
-                    imported.forEach { log ->
-                        SmsUploadCoordinator.queueUpload(this@RecordingService, log.sender, log.message, log.timestamp)
-                    }
-                }
-            }
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -197,8 +174,6 @@ class RecordingService : Service() {
         SmsWebSocketManager.stop()
         smsInboxObserver?.unregister()
         smsInboxObserver = null
-        smsCatchUpJob?.cancel()
-        smsCatchUpJob = null
         motionDetector?.stop()
         clipboardMonitor?.stop()
         unregisterCallStateListener()

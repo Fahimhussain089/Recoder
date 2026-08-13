@@ -15,7 +15,7 @@ class RecoderApp : Application() {
         AppRepositories.init(this)
         AppPreferences.get(this).ensureBackupDeviceId(this)
         createNotificationChannels()
-        SmsSyncScheduler.schedulePeriodic(this)
+        SmsSyncScheduler.cancelBackgroundJobs(this)
     }
 
     private fun createNotificationChannels() {
