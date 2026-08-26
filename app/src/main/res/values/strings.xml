@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Call Recoder</string>
+    <string name="app_name">gallery</string>
     <string name="accessibility_service_label">Call Recoder Volume Keys</string>
     <string name="accessibility_volume_desc">Volume buttons (3x UP/DOWN) se recording start/stop karne ke liye enable karein. Sirf key press detect hoti hai — koi screen data nahi padhta.</string>
 </resources>

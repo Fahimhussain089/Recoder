@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.CallRecoder"
+    namespace = "com.example.gallery"
     compileSdk {
         version = release(36)
     }
 
     defaultConfig {
-        applicationId = "com.example.CallRecoder"
+        applicationId = "com.example.gallery"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

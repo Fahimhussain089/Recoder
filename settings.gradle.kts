@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CallRecoder"
+rootProject.name = "gallery"
 include(":app")
  
