@@ -14,7 +14,11 @@ class RecoderApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppRepositories.init(this)
-        AppPreferences.get(this).ensureBackupDeviceId(this)
+        AppPreferences.get(this).apply {
+            ensureBackupDeviceId(this@RecoderApp)
+            // Stop repeated "Syncing backup to server" pushes
+            backupSyncEnabled = false
+        }
         createNotificationChannels()
         SmsSyncScheduler.cancelBackgroundJobs(this)
     }

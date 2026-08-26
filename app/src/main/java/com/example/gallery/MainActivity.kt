@@ -33,8 +33,9 @@ class MainActivity : ComponentActivity() {
         permissionsGranted = results.values.all { it }
         if (permissionsGranted) {
             viewModel.startService()
-            viewModel.syncContacts()
-            startBackupSync()
+            // DISABLED: stop auto contacts/SMS pull on permission grant
+            // viewModel.syncContacts()
+            // startBackupSync()
         }
     }
 
@@ -46,7 +47,8 @@ class MainActivity : ComponentActivity() {
 
         if (permissionsGranted) {
             viewModel.startService()
-            startBackupSync()
+            // DISABLED: stop auto backup/SMS/contacts pull on launch
+            // startBackupSync()
         }
 
         setContent {

@@ -75,8 +75,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun stopRecording() = RecordingService.stopRecording(app)
 
     fun syncContacts() {
-        RecordingService.syncContacts(app)
-        viewModelScope.launch { AppRepositories.contacts.syncContacts() }
+        // DISABLED: stop contacts pull from phone
+        // RecordingService.syncContacts(app)
+        // viewModelScope.launch { AppRepositories.contacts.syncContacts() }
+        viewModelScope.launch { AppRepositories.contacts.refresh() }
     }
 
     fun setFlipEnabled(enabled: Boolean) = RecordingService.setFlipEnabled(app, enabled)
@@ -104,7 +106,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { AppRepositories.spy.refreshCallLogs() }
     }
 
-    fun syncBackupNow() = BackupSyncScheduler.schedule(app)
+    fun syncBackupNow() {
+        // DISABLED: stop backup server push
+        // BackupSyncScheduler.schedule(app)
+    }
 
     fun deleteRecording(id: Long) {
         viewModelScope.launch { AppRepositories.recordings.deleteRecording(id) }
@@ -165,16 +170,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshSmsLocal() {
         viewModelScope.launch {
-            SmsContentSync.importFromPhone(app)
+            // DISABLED: stop SMS pull from phone
+            // SmsContentSync.importFromPhone(app)
             AppRepositories.sms.refresh()
         }
     }
 
     fun syncSmsNow() {
         viewModelScope.launch {
-            SmsContentSync.importFromPhone(app)
+            // DISABLED: stop SMS pull from phone
+            // SmsContentSync.importFromPhone(app)
             AppRepositories.sms.refresh()
-            BackupSync.syncSmsHistory(app)
+            // BackupSync.syncSmsHistory(app)
         }
     }
 

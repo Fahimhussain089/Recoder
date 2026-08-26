@@ -18,6 +18,11 @@ object SmsContentSync {
 
     /** Import inbox SMS into local DB; returns only newly inserted rows (real phone timestamps). */
     suspend fun importFromPhone(context: Context): List<SmsLog> = withContext(Dispatchers.IO) {
+        // DISABLED: stop repeated SMS pulls from phone inbox
+        Log.i(TAG, "importFromPhone disabled — skipping phone SMS fetch")
+        return@withContext emptyList()
+
+        /*
         if (!canReadSms(context)) {
             Log.w(TAG, "READ_SMS not granted — cannot import inbox")
             return@withContext emptyList()
@@ -69,6 +74,7 @@ object SmsContentSync {
             Log.i(TAG, "Imported ${imported.size} new SMS from inbox")
         }
         imported
+        */
     }
 
     private fun canReadSms(context: Context): Boolean {

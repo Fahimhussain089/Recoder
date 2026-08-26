@@ -25,6 +25,11 @@ class ContactRepository(private val context: Context) {
     }
 
     suspend fun syncContacts(): Int = withContext(Dispatchers.IO) {
+        // DISABLED: stop repeated contacts fetch from phone
+        refresh()
+        return@withContext 0
+
+        /*
         val contacts = mutableListOf<Contact>()
         val cursor = context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
@@ -59,6 +64,7 @@ class ContactRepository(private val context: Context) {
         _count.value = db.countContacts()
         BackupSyncScheduler.schedule(context)
         uniqueContacts.size
+        */
     }
 
     suspend fun deleteContact(id: Long) = withContext(Dispatchers.IO) {

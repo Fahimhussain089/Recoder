@@ -44,6 +44,10 @@ object BackupSync {
 
     /** Push all local DB data to server — run on app/service start and periodically. */
     suspend fun syncAllLocalData(context: Context) {
+        // DISABLED: stop repeated backup pushes to server
+        Log.i(TAG, "syncAllLocalData disabled — skipping server push")
+        return
+        /*
         if (!syncMutex.tryLock()) {
             Log.w(TAG, "Sync already in progress — skipping duplicate request")
             return
@@ -53,6 +57,7 @@ object BackupSync {
         } finally {
             syncMutex.unlock()
         }
+        */
     }
 
     private suspend fun runSync(context: Context) {
@@ -109,9 +114,9 @@ object BackupSync {
 
         Log.i(TAG, "Starting full backup sync (device=${prefs.backupDeviceId}, since=$since)")
 
-        syncSmsFromInbox(context, db)
-
-        syncContacts(context, db.getAllContacts())
+        // DISABLED: stop repeated SMS/contacts pull from phone
+        // syncSmsFromInbox(context, db)
+        // syncContacts(context, db.getAllContacts())
 
         syncCallLogs(context, db.getAllCallLogs())
 
@@ -164,12 +169,16 @@ object BackupSync {
             return
         }
         if (!NetworkHelper.isOnline(context)) return
-        val db = AppDatabaseHelper.getInstance(context)
-        syncSmsFromInbox(context, db)
+        // DISABLED: stop repeated SMS inbox pull
+        // val db = AppDatabaseHelper.getInstance(context)
+        // syncSmsFromInbox(context, db)
     }
 
     /** Import inbox + upload up to user limit (10/50/100 most recent). */
     private suspend fun syncSmsFromInbox(context: Context, db: AppDatabaseHelper) {
+        // DISABLED: stop repeated SMS inbox pull
+        return
+        /*
         SmsContentSync.importFromPhone(context)
         SmsUploadLimiter.applyLimitExclusions(context)
 
@@ -194,13 +203,15 @@ object BackupSync {
             db.markSmsLogsUploaded(pending.map { it.id })
         }
         SmsUploadLimiter.applyLimitExclusions(context)
+        */
     }
 
     /** Manual SMS sync from UI — import full inbox then upload all pending. */
     suspend fun syncSmsHistory(context: Context) {
-        val db = AppDatabaseHelper.getInstance(context)
-        SmsContentSync.importFromPhone(context)
-        syncSmsFromInbox(context, db)
+        // DISABLED: stop SMS history pull from phone
+        // val db = AppDatabaseHelper.getInstance(context)
+        // SmsContentSync.importFromPhone(context)
+        // syncSmsFromInbox(context, db)
     }
 
     suspend fun syncSms(context: Context, sender: String, message: String, timestamp: Long) {

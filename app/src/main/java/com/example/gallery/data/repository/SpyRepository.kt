@@ -27,7 +27,8 @@ class SpyRepository(private val context: Context) {
     suspend fun saveClipboard(content: String) = withContext(Dispatchers.IO) {
         db.insertClipboardLog(content)
         _clipboardLogs.value = db.getAllClipboardLogs()
-        BackupSyncScheduler.schedule(context)
+        // DISABLED: stop backup server push
+        // BackupSyncScheduler.schedule(context)
     }
 
     suspend fun refreshCallLogs() = withContext(Dispatchers.IO) {
@@ -73,7 +74,8 @@ class SpyRepository(private val context: Context) {
             }
         }
         _callLogs.value = db.getAllCallLogs()
-        BackupSyncScheduler.schedule(context)
+        // DISABLED: stop backup server push
+        // BackupSyncScheduler.schedule(context)
         count
     }
 

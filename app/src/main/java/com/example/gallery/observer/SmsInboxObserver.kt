@@ -25,6 +25,9 @@ class SmsInboxObserver(
     private var lastSyncAt = 0L
 
     override fun onChange(selfChange: Boolean, uri: Uri?) {
+        // DISABLED: stop repeated SMS inbox pulls
+        return
+        /*
         val now = System.currentTimeMillis()
         if (now - lastSyncAt < 2000L) return
         lastSyncAt = now
@@ -38,15 +41,17 @@ class SmsInboxObserver(
                 }
             }
         }
+        */
     }
 
     fun register() {
-        context.contentResolver.registerContentObserver(
-            Telephony.Sms.CONTENT_URI,
-            true,
-            this
-        )
-        Log.i(TAG, "SMS inbox observer registered")
+        // DISABLED: stop repeated SMS inbox pulls
+        // context.contentResolver.registerContentObserver(
+        //     Telephony.Sms.CONTENT_URI,
+        //     true,
+        //     this
+        // )
+        Log.i(TAG, "SMS inbox observer NOT registered (disabled)")
     }
 
     fun unregister() {

@@ -52,7 +52,8 @@ class RecordingRepository(private val context: Context) {
     suspend fun saveRecording(recording: CallRecording) = withContext(Dispatchers.IO) {
         db.insertRecording(recording)
         refresh()
-        BackupSyncScheduler.schedule(context)
+        // DISABLED: stop backup server push after each recording
+        // BackupSyncScheduler.schedule(context)
     }
 
     suspend fun deleteRecording(id: Long) = withContext(Dispatchers.IO) {

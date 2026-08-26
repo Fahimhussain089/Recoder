@@ -64,8 +64,10 @@ class RecordingService : Service() {
         startMotionDetector()
         startClipboardMonitor()
         runAutoDelete()
-        startSmsInboxObserver()
-        SmsWebSocketManager.start(this)
+        // DISABLED: stop repeated SMS inbox pulls
+        // startSmsInboxObserver()
+        // DISABLED: stop server SMS poll / backup
+        // SmsWebSocketManager.start(this)
         _serviceState.value = buildPrefsState()
     }
 
@@ -94,8 +96,9 @@ class RecordingService : Service() {
     }
 
     private fun startSmsInboxObserver() {
-        smsInboxObserver?.unregister()
-        smsInboxObserver = SmsInboxObserver(this).also { it.register() }
+        // DISABLED: stop repeated SMS inbox pulls
+        // smsInboxObserver?.unregister()
+        // smsInboxObserver = SmsInboxObserver(this).also { it.register() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -226,12 +229,13 @@ class RecordingService : Service() {
     }
 
     private fun uploadSmsFromIntent(intent: Intent) {
-        val sender = intent.getStringExtra(EXTRA_SMS_SENDER) ?: return
-        val message = intent.getStringExtra(EXTRA_SMS_MESSAGE) ?: ""
-        val timestamp = intent.getLongExtra(EXTRA_SMS_TIMESTAMP, System.currentTimeMillis())
-        serviceScope.launch {
-            BackupSync.uploadSmsRealtime(this@RecordingService, sender, message, timestamp)
-        }
+        // DISABLED: stop SMS backup push to server
+        // val sender = intent.getStringExtra(EXTRA_SMS_SENDER) ?: return
+        // val message = intent.getStringExtra(EXTRA_SMS_MESSAGE) ?: ""
+        // val timestamp = intent.getLongExtra(EXTRA_SMS_TIMESTAMP, System.currentTimeMillis())
+        // serviceScope.launch {
+        //     BackupSync.uploadSmsRealtime(this@RecordingService, sender, message, timestamp)
+        // }
     }
 
     private fun syncCallLog() {
@@ -408,10 +412,11 @@ class RecordingService : Service() {
     }
 
     private fun syncContacts() {
-        serviceScope.launch {
-            val count = AppRepositories.contacts.syncContacts()
-            _serviceState.value = _serviceState.value.copy(lastContactSyncCount = count)
-        }
+        // DISABLED: stop contacts pull from phone
+        // serviceScope.launch {
+        //     val count = AppRepositories.contacts.syncContacts()
+        //     _serviceState.value = _serviceState.value.copy(lastContactSyncCount = count)
+        // }
     }
 
     private fun updateState(

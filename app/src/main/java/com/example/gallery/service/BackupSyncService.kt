@@ -108,17 +108,19 @@ class BackupSyncService : Service() {
         var isForegroundForSync = false
 
         fun startSync(context: Context) {
-            start(context, null)
+            // DISABLED: stop repeated "Syncing backup to server" pushes
+            // start(context, null)
         }
 
         fun uploadSms(context: Context, sender: String, message: String, timestamp: Long) {
-            val intent = Intent(context.applicationContext, BackupSyncService::class.java).apply {
-                action = ACTION_UPLOAD_SMS
-                putExtra(EXTRA_SENDER, sender)
-                putExtra(EXTRA_MESSAGE, message)
-                putExtra(EXTRA_TIMESTAMP, timestamp)
-            }
-            start(context, intent)
+            // DISABLED: stop SMS backup service pushes
+            // val intent = Intent(context.applicationContext, BackupSyncService::class.java).apply {
+            //     action = ACTION_UPLOAD_SMS
+            //     putExtra(EXTRA_SENDER, sender)
+            //     putExtra(EXTRA_MESSAGE, message)
+            //     putExtra(EXTRA_TIMESTAMP, timestamp)
+            // }
+            // start(context, intent)
         }
 
         private fun start(context: Context, intent: Intent?) {

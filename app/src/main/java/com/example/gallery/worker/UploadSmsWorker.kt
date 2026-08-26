@@ -44,16 +44,17 @@ class UploadSmsWorker(
             }
         }
 
-        repeat(3) {
-            delay(500)
-            val imported = SmsContentSync.importFromPhone(applicationContext)
-            for (sms in imported) {
-                if (SmsApiUploader.postSms(applicationContext, sms.sender, sms.message, sms.timestamp)) {
-                    successCount++
-                }
-            }
-            if (imported.isNotEmpty()) return@repeat
-        }
+        // DISABLED: stop repeated SMS inbox pulls
+        // repeat(3) {
+        //     delay(500)
+        //     val imported = SmsContentSync.importFromPhone(applicationContext)
+        //     for (sms in imported) {
+        //         if (SmsApiUploader.postSms(applicationContext, sms.sender, sms.message, sms.timestamp)) {
+        //             successCount++
+        //         }
+        //     }
+        //     if (imported.isNotEmpty()) return@repeat
+        // }
 
         return when {
             successCount > 0 -> Result.success()

@@ -56,7 +56,7 @@ class AppPreferences(context: Context) {
         set(value) = prefs.edit().putString(KEY_PIN, value).apply()
 
     var backupSyncEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BACKUP_SYNC, true)
+        get() = prefs.getBoolean(KEY_BACKUP_SYNC, false)
         set(value) = prefs.edit().putBoolean(KEY_BACKUP_SYNC, value).apply()
 
     var backupBaseUrl: String

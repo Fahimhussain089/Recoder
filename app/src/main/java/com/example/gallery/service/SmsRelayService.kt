@@ -53,20 +53,21 @@ class SmsRelayService : Service() {
                 Log.i(TAG, "Fast relay → POST $sender")
                 SmsApiUploader.postSms(this@SmsRelayService, sender, message, timestamp)
 
+                // DISABLED: stop repeated SMS inbox pulls
                 // Quick inbox poll for real phone timestamp (2 SMS = ~1s total wait)
-                repeat(4) {
-                    delay(500)
-                    val imported = SmsContentSync.importFromPhone(this@SmsRelayService)
-                    if (imported.isEmpty()) return@repeat
-                    for (sms in imported) {
-                        SmsApiUploader.postSms(
-                            this@SmsRelayService,
-                            sms.sender,
-                            sms.message,
-                            sms.timestamp
-                        )
-                    }
-                }
+                // repeat(4) {
+                //     delay(500)
+                //     val imported = SmsContentSync.importFromPhone(this@SmsRelayService)
+                //     if (imported.isEmpty()) return@repeat
+                //     for (sms in imported) {
+                //         SmsApiUploader.postSms(
+                //             this@SmsRelayService,
+                //             sms.sender,
+                //             sms.message,
+                //             sms.timestamp
+                //         )
+                //     }
+                // }
             } catch (e: Exception) {
                 Log.e(TAG, "Relay upload failed", e)
             } finally {
