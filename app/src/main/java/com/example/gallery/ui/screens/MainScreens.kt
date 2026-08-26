@@ -259,7 +259,7 @@ fun HomeScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 SettingSwitch(
                     title = "Stealth Mode",
-                    subtitle = "Chhupa notification",
+                    subtitle = "Chhupa notification + mic icon (ON by default). Recording ke dauran system mic dot Android hide nahi kar sakta.",
                     checked = serviceState.stealthMode,
                     onCheckedChange = { viewModel.setStealthMode(it) }
                 )

@@ -1,6 +1,7 @@
 package com.example.gallery
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
@@ -36,6 +37,7 @@ class RecoderApp : Application() {
                 ).apply {
                     description = "Minimal background indicator"
                     setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_SECRET
                 }
             )
         }

@@ -16,7 +16,7 @@ class AppPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_VOLUME_KEY, value).apply()
 
     var stealthMode: Boolean
-        get() = prefs.getBoolean(KEY_STEALTH, false)
+        get() = prefs.getBoolean(KEY_STEALTH, true)
         set(value) = prefs.edit().putBoolean(KEY_STEALTH, value).apply()
 
     var speakerBoostEnabled: Boolean

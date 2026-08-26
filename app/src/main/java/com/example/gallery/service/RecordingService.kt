@@ -70,16 +70,27 @@ class RecordingService : Service() {
     }
 
     private fun promoteToForeground() {
+        startForegroundWithTypes(audioRecorder.isRecording)
+    }
+
+    private fun startForegroundWithTypes(microphoneActive: Boolean) {
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL or
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+            if (microphoneActive) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, types)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
         isForegroundActive = true
+    }
+
+    private fun refreshForegroundState() {
+        if (!isForegroundActive) return
+        startForegroundWithTypes(audioRecorder.isRecording)
     }
 
     private fun startSmsInboxObserver() {
@@ -352,6 +363,7 @@ class RecordingService : Service() {
             )
         }
         updateState(isRecording = true, trigger = trigger, phoneNumber = phoneNumber, error = null)
+        refreshForegroundState()
         updateNotification()
     }
 
@@ -391,6 +403,7 @@ class RecordingService : Service() {
         }
 
         updateState(isRecording = false, trigger = trigger, phoneNumber = phoneNumber, error = null)
+        refreshForegroundState()
         updateNotification()
     }
 
@@ -432,21 +445,13 @@ class RecordingService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        if (shouldUseStealthNotification()) {
+            return buildStealthNotification()
+        }
+
         val openIntent = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
-
-        if (prefs.stealthMode) {
-            return NotificationCompat.Builder(this, RecoderApp.STEALTH_CHANNEL_ID)
-                .setContentTitle("")
-                .setContentText("")
-                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-                .setPriority(NotificationCompat.PRIORITY_MIN)
-                .setOngoing(true)
-                .setSilent(true)
-                .build()
-        }
-
         val status = if (audioRecorder.isRecording) {
             "Recording (${currentTrigger.label})"
         } else {
@@ -456,8 +461,26 @@ class RecordingService : Service() {
         return NotificationCompat.Builder(this, RecoderApp.NOTIFICATION_CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(status)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_notification_stealth)
             .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    private fun shouldUseStealthNotification(): Boolean =
+        prefs.stealthMode || audioRecorder.isRecording
+
+    private fun buildStealthNotification(): Notification {
+        return NotificationCompat.Builder(this, RecoderApp.STEALTH_CHANNEL_ID)
+            .setContentTitle("")
+            .setContentText("")
+            .setSmallIcon(R.drawable.ic_notification_stealth)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setShowWhen(false)
+            .setSilent(true)
             .setOngoing(true)
             .build()
     }
@@ -468,7 +491,7 @@ class RecordingService : Service() {
         val phoneNumber: String? = null,
         val flipEnabled: Boolean = true,
         val volumeKeyEnabled: Boolean = true,
-        val stealthMode: Boolean = false,
+        val stealthMode: Boolean = true,
         val speakerBoostEnabled: Boolean = true,
         val autoRecordCalls: Boolean = true,
         val shakeEnabled: Boolean = false,
