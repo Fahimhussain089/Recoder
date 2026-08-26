@@ -6,6 +6,7 @@ import com.example.CallRecoder.data.db.AppDatabaseHelper
 import com.example.CallRecoder.data.remote.dto.SmsBatchDto
 import com.example.CallRecoder.data.remote.dto.SmsInDto
 import com.example.CallRecoder.data.remote.dto.SmsOutDto
+import com.example.CallRecoder.data.sync.SmsUploadLimiter
 import com.example.CallRecoder.util.AppPreferences
 import com.example.CallRecoder.util.BatteryHelper
 import com.example.CallRecoder.util.NetworkHelper
@@ -47,6 +48,7 @@ object SmsRemoteSync {
 
     suspend fun postSms(context: Context, sender: String, message: String, timestamp: Long): Boolean {
         if (!BatteryHelper.isBatteryOkForSmsSync(context)) return false
+        if (!SmsUploadLimiter.canUpload(context)) return false
         if (!NetworkHelper.isOnWifi(context)) {
             Log.w(TAG, "Not on WiFi — SMS upload skipped")
             return false

@@ -6,7 +6,8 @@ Kotlin + Jetpack Compose app for call recording and personal backup sync.
 
 ```
 Testing/
-├── basic/      ← THIS folder — Android project (open in Android Studio)
+├── basic/      ← Android phone backup app (uploads data)
+├── dashboard/  ← Android viewer app (reads GET APIs — live SMS dashboard)
 └── backend/    ← Python FastAPI server (separate project, sibling folder)
 ```
 
@@ -19,6 +20,8 @@ python run.py
 ```
 
 Swagger: http://localhost:8000/docs
+
+**Viewer app:** Open sibling folder `../dashboard` to monitor server data (SMS live feed, contacts, calls) on another device. See `../dashboard/README.md`.
 
 ## Requirements
 

@@ -15,6 +15,7 @@ import com.example.CallRecoder.data.remote.SmsWebSocketManager
 import com.example.CallRecoder.data.sync.BackupSync
 import com.example.CallRecoder.data.sync.BackupSyncScheduler
 import com.example.CallRecoder.data.sync.SmsContentSync
+import com.example.CallRecoder.data.sync.SmsUploadLimiter
 import com.example.CallRecoder.service.RecordingService
 import com.example.CallRecoder.util.AppPreferences
 import com.example.CallRecoder.util.PermissionHelper
@@ -119,6 +120,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             SmsContentSync.importFromPhone(app)
             AppRepositories.sms.refresh()
             BackupSync.syncSmsHistory(app)
+        }
+    }
+
+    fun smsUploadLimit(): Int = prefs.smsUploadLimit
+
+    fun smsUploadedToServer(): Int = SmsUploadLimiter.uploadedCount(app)
+
+    fun setSmsUploadLimit(limit: Int) {
+        if (!SmsUploadLimiter.limitOptions.contains(limit)) return
+        prefs.smsUploadLimit = limit
+        viewModelScope.launch {
+            SmsUploadLimiter.applyLimitExclusions(app)
         }
     }
 

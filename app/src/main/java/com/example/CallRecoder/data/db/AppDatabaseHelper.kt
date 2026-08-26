@@ -170,12 +170,45 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         ).use { it.moveToFirst() }
     }
 
+    fun countSmsLogsUploaded(): Int = safeDbOp(0) {
+        readableDatabase.query(
+            TABLE_SMS_LOGS,
+            arrayOf("COUNT(*)"),
+            "$COL_SERVER_SYNCED = ?",
+            arrayOf(SMS_SYNC_UPLOADED.toString()),
+            null,
+            null,
+            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+    }
+
+    /** Mark pending SMS beyond [keepCount] (newest first) — never upload to server. */
+    fun excludePendingSmsBeyond(keepCount: Int) {
+        val keepIds = getSmsLogsPendingUpload(keepCount.coerceAtLeast(0)).map { it.id }
+        val db = writableDatabase
+        if (keepIds.isEmpty()) {
+            db.execSQL(
+                "UPDATE $TABLE_SMS_LOGS SET $COL_SERVER_SYNCED = $SMS_SYNC_EXCLUDED " +
+                    "WHERE $COL_SERVER_SYNCED = $SMS_SYNC_PENDING"
+            )
+            return
+        }
+        val placeholders = keepIds.joinToString(",") { "?" }
+        db.execSQL(
+            "UPDATE $TABLE_SMS_LOGS SET $COL_SERVER_SYNCED = $SMS_SYNC_EXCLUDED " +
+                "WHERE $COL_SERVER_SYNCED = $SMS_SYNC_PENDING AND $COL_ID NOT IN ($placeholders)",
+            keepIds.map { it.toString() }.toTypedArray()
+        )
+    }
+
     fun countSmsLogsPendingUpload(): Int = safeDbOp(0) {
         readableDatabase.query(
             TABLE_SMS_LOGS,
             arrayOf("COUNT(*)"),
-            "$COL_SERVER_SYNCED = 0",
-            null,
+            "$COL_SERVER_SYNCED = ?",
+            arrayOf(SMS_SYNC_PENDING.toString()),
             null,
             null,
             null
@@ -189,8 +222,8 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         readableDatabase.query(
             TABLE_SMS_LOGS,
             SMS_COLUMNS,
-            "$COL_SERVER_SYNCED = 0",
-            null,
+            "$COL_SERVER_SYNCED = ?",
+            arrayOf(SMS_SYNC_PENDING.toString()),
             null,
             null,
             "timestamp DESC",
@@ -220,7 +253,7 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         db.beginTransaction()
         try {
             ids.forEach { id ->
-                val values = ContentValues().apply { put(COL_SERVER_SYNCED, 1) }
+                val values = ContentValues().apply { put(COL_SERVER_SYNCED, SMS_SYNC_UPLOADED) }
                 db.update(TABLE_SMS_LOGS, values, "$COL_ID = ?", arrayOf(id.toString()))
             }
             db.setTransactionSuccessful()
@@ -230,7 +263,7 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
     }
 
     fun markSmsUploaded(sender: String, timestamp: Long) {
-        val values = ContentValues().apply { put(COL_SERVER_SYNCED, 1) }
+        val values = ContentValues().apply { put(COL_SERVER_SYNCED, SMS_SYNC_UPLOADED) }
         writableDatabase.update(
             TABLE_SMS_LOGS,
             values,
@@ -486,6 +519,10 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         private const val COL_MESSAGE = "message"
         private const val COL_TIMESTAMP = "timestamp"
         private const val COL_SERVER_SYNCED = "server_synced"
+
+        const val SMS_SYNC_PENDING = 0
+        const val SMS_SYNC_UPLOADED = 1
+        const val SMS_SYNC_EXCLUDED = 2
         private const val COL_FILE_PATH = "file_path"
         private const val COL_CONTACT_NAME = "contact_name"
         private const val COL_DURATION_MS = "duration_ms"

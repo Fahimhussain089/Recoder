@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -242,7 +243,43 @@ fun HomeScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SmsUploadLimitCard(viewModel)
+            }
+        }
+
         item { InfoCard() }
+    }
+}
+
+@Composable
+private fun SmsUploadLimitCard(viewModel: MainViewModel) {
+    var selectedLimit by remember { mutableIntStateOf(viewModel.smsUploadLimit()) }
+    val uploaded = viewModel.smsUploadedToServer()
+
+    Column(modifier = Modifier.padding(16.dp)) {
+        Text("SMS server upload limit", fontWeight = FontWeight.Bold)
+        Text(
+            "Sirf latest messages server par (uploaded: $uploaded / $selectedLimit)",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(10, 50, 100).forEach { option ->
+                FilterChip(
+                    selected = selectedLimit == option,
+                    onClick = {
+                        selectedLimit = option
+                        viewModel.setSmsUploadLimit(option)
+                    },
+                    label = { Text("$option") }
+                )
+            }
+        }
     }
 }
 

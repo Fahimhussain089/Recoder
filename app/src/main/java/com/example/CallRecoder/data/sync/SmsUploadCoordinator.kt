@@ -6,6 +6,7 @@ import com.example.CallRecoder.service.RecordingService
 import com.example.CallRecoder.service.SmsRelayService
 import com.example.CallRecoder.util.BatteryHelper
 import com.example.CallRecoder.util.NetworkHelper
+import com.example.CallRecoder.data.sync.SmsUploadLimiter
 import com.example.CallRecoder.worker.UploadSmsWorker
 
 object SmsUploadCoordinator {
@@ -38,6 +39,7 @@ object SmsUploadCoordinator {
             return false
         }
         if (!BatteryHelper.isBatteryOkForSmsSync(context)) return false
+        if (!SmsUploadLimiter.canUpload(context)) return false
         return true
     }
 }

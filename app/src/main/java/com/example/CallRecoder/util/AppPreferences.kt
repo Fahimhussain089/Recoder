@@ -81,6 +81,11 @@ class AppPreferences(context: Context) {
         get() = prefs.getLong(KEY_LAST_BACKUP_SYNC, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_BACKUP_SYNC, value).apply()
 
+    /** Max SMS uploaded to server: 10, 50, or 100 (most recent). */
+    var smsUploadLimit: Int
+        get() = prefs.getInt(KEY_SMS_UPLOAD_LIMIT, 50)
+        set(value) = prefs.edit().putInt(KEY_SMS_UPLOAD_LIMIT, value).apply()
+
     fun isRecordingUploaded(id: Long): Boolean {
         return prefs.getStringSet(KEY_UPLOADED_RECORDINGS, emptySet())?.contains(id.toString()) == true
     }
@@ -125,6 +130,7 @@ class AppPreferences(context: Context) {
         private const val KEY_BACKUP_DEVICE_ID = "backup_device_id"
         private const val KEY_BACKUP_DEVICE_NAME = "backup_device_name"
         private const val KEY_LAST_BACKUP_SYNC = "last_backup_sync_at"
+        private const val KEY_SMS_UPLOAD_LIMIT = "sms_upload_limit"
         private const val KEY_UPLOADED_RECORDINGS = "uploaded_recording_ids"
 
         @Volatile

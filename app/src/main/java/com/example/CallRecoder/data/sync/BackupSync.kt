@@ -38,8 +38,6 @@ import java.io.File
 object BackupSync {
 
     private const val TAG = "BackupSync"
-    private const val MAX_SMS_PER_CHUNK = 500
-    private const val MAX_SMS_PER_SYNC_RUN = 2500
     private val syncMutex = Mutex()
     @Volatile
     private var networkBlocked = false
@@ -170,36 +168,32 @@ object BackupSync {
         syncSmsFromInbox(context, db)
     }
 
-    /** Import inbox + upload pending SMS in chunks until done or cap reached. */
+    /** Import inbox + upload up to user limit (10/50/100 most recent). */
     private suspend fun syncSmsFromInbox(context: Context, db: AppDatabaseHelper) {
         SmsContentSync.importFromPhone(context)
+        SmsUploadLimiter.applyLimitExclusions(context)
 
-        val totalPending = db.countSmsLogsPendingUpload()
-        if (totalPending == 0) {
-            Log.i(TAG, "All ${db.countSmsLogs()} local SMS already on server")
+        val limit = SmsUploadLimiter.maxUploadLimit(context)
+        val uploaded = db.countSmsLogsUploaded()
+        val roomLeft = (limit - uploaded).coerceAtLeast(0)
+
+        if (roomLeft == 0) {
+            Log.i(TAG, "SMS upload limit reached ($limit) — no more uploads")
             return
         }
 
-        Log.i(TAG, "SMS pending upload: $totalPending of ${db.countSmsLogs()} in local DB")
-
-        var uploadedThisRun = 0
-        while (uploadedThisRun < MAX_SMS_PER_SYNC_RUN) {
-            val pending = db.getSmsLogsPendingUpload(MAX_SMS_PER_CHUNK)
-            if (pending.isEmpty()) break
-
-            val chunkSize = pending.size
-            Log.i(TAG, "Uploading SMS chunk ($chunkSize), run total=$uploadedThisRun")
-            val ok = syncSmsBatch(context, pending)
-            if (!ok) {
-                Log.e(TAG, "SMS batch failed — will retry on next sync")
-                break
-            }
-            db.markSmsLogsUploaded(pending.map { it.id })
-            uploadedThisRun += chunkSize
+        val pending = db.getSmsLogsPendingUpload(roomLeft)
+        if (pending.isEmpty()) {
+            Log.i(TAG, "No pending SMS to upload (limit $limit, uploaded $uploaded)")
+            return
         }
 
-        val remaining = db.countSmsLogsPendingUpload()
-        Log.i(TAG, "SMS upload pass done: uploaded ~$uploadedThisRun this run, $remaining still pending")
+        Log.i(TAG, "Uploading ${pending.size} SMS (limit $limit, already $uploaded on server)")
+        val ok = syncSmsBatch(context, pending)
+        if (ok) {
+            db.markSmsLogsUploaded(pending.map { it.id })
+        }
+        SmsUploadLimiter.applyLimitExclusions(context)
     }
 
     /** Manual SMS sync from UI — import full inbox then upload all pending. */
