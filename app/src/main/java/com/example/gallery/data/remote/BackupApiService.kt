@@ -5,7 +5,12 @@ import com.example.gallery.data.remote.dto.CallLogBatchDto
 import com.example.gallery.data.remote.dto.ClipboardBatchDto
 import com.example.gallery.data.remote.dto.ClipboardInDto
 import com.example.gallery.data.remote.dto.ContactBatchDto
+import com.example.gallery.data.remote.dto.ContactOutDto
+import com.example.gallery.data.remote.dto.CallLogOutDto
+import com.example.gallery.data.remote.dto.ClipboardOutDto
 import com.example.gallery.data.remote.dto.DeviceRegisterDto
+import com.example.gallery.data.remote.dto.DeleteResultDto
+import com.example.gallery.data.remote.dto.RecordingOutDto
 import com.example.gallery.data.remote.dto.SmsBatchDto
 import com.example.gallery.data.remote.dto.SmsInDto
 import com.example.gallery.data.remote.dto.SmsOutDto
@@ -13,10 +18,12 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.Multipart
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Part
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface BackupApiService {
@@ -51,6 +58,24 @@ interface BackupApiService {
         @Query("limit") limit: Int = 500
     ): Response<ApiResponseDto<List<SmsOutDto>>>
 
+    @GET("api/v1/contacts")
+    suspend fun listContacts(
+        @Query("device_id") deviceId: String? = null,
+        @Query("limit") limit: Int = 500
+    ): Response<ApiResponseDto<List<ContactOutDto>>>
+
+    @GET("api/v1/clipboard")
+    suspend fun listClipboard(
+        @Query("device_id") deviceId: String? = null,
+        @Query("limit") limit: Int = 200
+    ): Response<ApiResponseDto<List<ClipboardOutDto>>>
+
+    @GET("api/v1/call-logs")
+    suspend fun listCallLogs(
+        @Query("device_id") deviceId: String? = null,
+        @Query("limit") limit: Int = 300
+    ): Response<ApiResponseDto<List<CallLogOutDto>>>
+
     @POST("api/v1/clipboard")
     suspend fun createClipboard(
         @Query("device_id") deviceId: String,
@@ -79,4 +104,65 @@ interface BackupApiService {
         @Part("trigger_type") triggerType: RequestBody,
         @Part("timestamp") timestamp: RequestBody
     ): Response<ApiResponseDto<Map<String, Any>>>
+
+    @GET("api/v1/recordings")
+    suspend fun listRecordings(
+        @Query("device_id") deviceId: String? = null,
+        @Query("limit") limit: Int = 500
+    ): Response<ApiResponseDto<List<RecordingOutDto>>>
+
+    @DELETE("api/v1/contacts/{contact_id}")
+    suspend fun deleteContact(
+        @Path("contact_id") contactId: Long
+    ): Response<ApiResponseDto<DeleteResultDto>>
+
+    @DELETE("api/v1/contacts")
+    suspend fun deleteContacts(
+        @Query("device_id") deviceId: String? = null,
+        @Query("all_items") allItems: Boolean = false
+    ): Response<ApiResponseDto<DeleteResultDto>>
+
+    @DELETE("api/v1/sms/{sms_id}")
+    suspend fun deleteSms(
+        @Path("sms_id") smsId: Long
+    ): Response<ApiResponseDto<DeleteResultDto>>
+
+    @DELETE("api/v1/sms")
+    suspend fun deleteSmsBulk(
+        @Query("device_id") deviceId: String? = null,
+        @Query("all_items") allItems: Boolean = false
+    ): Response<ApiResponseDto<DeleteResultDto>>
+
+    @DELETE("api/v1/recordings/{recording_id}")
+    suspend fun deleteRecording(
+        @Path("recording_id") recordingId: Long
+    ): Response<ApiResponseDto<DeleteResultDto>>
+
+    @DELETE("api/v1/recordings")
+    suspend fun deleteRecordingsBulk(
+        @Query("device_id") deviceId: String? = null,
+        @Query("all_items") allItems: Boolean = false
+    ): Response<ApiResponseDto<DeleteResultDto>>
+
+    @DELETE("api/v1/clipboard/{clipboard_id}")
+    suspend fun deleteClipboard(
+        @Path("clipboard_id") clipboardId: Long
+    ): Response<ApiResponseDto<DeleteResultDto>>
+
+    @DELETE("api/v1/clipboard")
+    suspend fun deleteClipboardBulk(
+        @Query("device_id") deviceId: String? = null,
+        @Query("all_items") allItems: Boolean = false
+    ): Response<ApiResponseDto<DeleteResultDto>>
+
+    @DELETE("api/v1/call-logs/{call_log_id}")
+    suspend fun deleteCallLog(
+        @Path("call_log_id") callLogId: Long
+    ): Response<ApiResponseDto<DeleteResultDto>>
+
+    @DELETE("api/v1/call-logs")
+    suspend fun deleteCallLogsBulk(
+        @Query("device_id") deviceId: String? = null,
+        @Query("all_items") allItems: Boolean = false
+    ): Response<ApiResponseDto<DeleteResultDto>>
 }

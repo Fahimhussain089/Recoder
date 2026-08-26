@@ -64,3 +64,41 @@ data class CallLogBatchDto(
     val replace_all: Boolean = true,
     val entries: List<CallLogInDto>
 )
+
+data class DeleteResultDto(
+    val deleted_count: Int = 0,
+    val deleted_id: Long? = null,
+    val device_id: String? = null,
+    val all: Boolean? = null
+)
+
+data class RecordingOutDto(
+    val id: Long = 0,
+    val device_id: String = "",
+    val phone_number: String? = null,
+    val contact_name: String? = null,
+    val duration_ms: Long = 0,
+    val timestamp: Long = 0
+)
+
+data class ContactOutDto(
+    val id: Long = 0,
+    val local_id: Long = 0,
+    val phone_number: String = "",
+    val name: String = "",
+    val synced_at: Long = 0
+)
+
+data class ClipboardOutDto(
+    val id: Long = 0,
+    val content: String = "",
+    val timestamp: Long = 0
+)
+
+data class CallLogOutDto(
+    val id: Long = 0,
+    val phone_number: String = "",
+    val call_type: String = "",
+    val duration_sec: Long = 0,
+    val timestamp: Long = 0
+)

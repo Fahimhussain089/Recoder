@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.gallery.data.db.AppDatabaseHelper
 import com.example.gallery.data.model.CallRecording
 import com.example.gallery.data.model.SmsLog
+import com.example.gallery.data.sync.BackupDeleteSync
 import com.example.gallery.data.sync.BackupSyncScheduler
 import com.example.gallery.util.RecordingStorage
 import java.io.File
@@ -56,6 +57,7 @@ class RecordingRepository(private val context: Context) {
 
     suspend fun deleteRecording(id: Long) = withContext(Dispatchers.IO) {
         val recording = db.getRecordingById(id)
+        recording?.let { BackupDeleteSync.deleteRecording(context, it) }
         recording?.filePath?.let { File(it).delete() }
         db.deleteRecording(id)
         refresh()
@@ -88,5 +90,18 @@ class SmsRepository(private val context: Context) {
         val timestamp = System.currentTimeMillis()
         saveSmsLocal(sender, message, timestamp)
         com.example.gallery.data.sync.SmsRealtimeUploader.upload(context, sender, message, timestamp)
+    }
+
+    suspend fun deleteSms(id: Long) = withContext(Dispatchers.IO) {
+        val sms = db.getAllSmsLogs().find { it.id == id }
+        sms?.let { BackupDeleteSync.deleteSms(context, it) }
+        db.deleteSmsLog(id)
+        refresh()
+    }
+
+    suspend fun deleteAllSms() = withContext(Dispatchers.IO) {
+        BackupDeleteSync.deleteAllSmsOnServer(context)
+        db.deleteAllSmsLogs()
+        refresh()
     }
 }

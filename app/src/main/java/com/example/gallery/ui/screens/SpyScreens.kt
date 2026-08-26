@@ -3,13 +3,18 @@ package com.example.gallery.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -107,6 +112,18 @@ fun SpyScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         }
 
         item {
+            if (callLogs.isNotEmpty()) {
+                Button(
+                    onClick = { viewModel.clearCallLogs() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null)
+                    Text(" Clear call logs", modifier = Modifier.padding(start = 4.dp))
+                }
+            }
+        }
+
+        item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("App PIN Lock", fontWeight = FontWeight.Bold)
@@ -141,7 +158,7 @@ fun SpyScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             item { Text("No clipboard logs yet.") }
         }
         items(clipboardLogs.take(20), key = { it.id }) { log ->
-            ClipboardLogItem(log)
+            ClipboardLogItem(log, onDelete = { viewModel.deleteClipboard(log.id) })
         }
 
         item {
@@ -151,7 +168,7 @@ fun SpyScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             item { Text("Tap Sync Phone Call Log above.") }
         }
         items(callLogs.take(30), key = { "${it.id}_${it.timestamp}" }) { log ->
-            CallLogItem(log)
+            CallLogItem(log, onDelete = { viewModel.deleteCallLog(log.id) })
         }
     }
 }
@@ -178,22 +195,38 @@ private fun SpySwitch(
 }
 
 @Composable
-private fun ClipboardLogItem(log: ClipboardLog) {
+private fun ClipboardLogItem(log: ClipboardLog, onDelete: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(log.content, maxLines = 3)
-            Text(formatTs(log.timestamp), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(log.content, maxLines = 3)
+                Text(formatTs(log.timestamp), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete")
+            }
         }
     }
 }
 
 @Composable
-private fun CallLogItem(log: CallLogEntry) {
+private fun CallLogItem(log: CallLogEntry, onDelete: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(log.phoneNumber, fontWeight = FontWeight.Bold)
-            Text("${log.callType} • ${log.durationSec}s")
-            Text(formatTs(log.timestamp), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(log.phoneNumber, fontWeight = FontWeight.Bold)
+                Text("${log.callType} • ${log.durationSec}s")
+                Text(formatTs(log.timestamp), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete")
+            }
         }
     }
 }

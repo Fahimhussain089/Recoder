@@ -148,6 +148,14 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         DatabaseUtils.queryNumEntries(readableDatabase, TABLE_CONTACTS).toInt()
     }
 
+    fun deleteContact(id: Long) {
+        writableDatabase.delete(TABLE_CONTACTS, "$COL_ID = ?", arrayOf(id.toString()))
+    }
+
+    fun deleteAllContacts() {
+        writableDatabase.delete(TABLE_CONTACTS, null, null)
+    }
+
     fun insertSmsLog(smsLog: SmsLog): Long {
         if (smsExists(smsLog.sender, smsLog.timestamp)) return 0L
         val values = ContentValues().apply {
@@ -305,6 +313,14 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         DatabaseUtils.queryNumEntries(readableDatabase, TABLE_SMS_LOGS).toInt()
     }
 
+    fun deleteSmsLog(id: Long) {
+        writableDatabase.delete(TABLE_SMS_LOGS, "$COL_ID = ?", arrayOf(id.toString()))
+    }
+
+    fun deleteAllSmsLogs() {
+        writableDatabase.delete(TABLE_SMS_LOGS, null, null)
+    }
+
     fun insertRecording(recording: CallRecording): Long {
         val values = ContentValues().apply {
             put(COL_FILE_PATH, recording.filePath)
@@ -430,6 +446,14 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         logs
     }
 
+    fun deleteClipboardLog(id: Long) {
+        writableDatabase.delete(TABLE_CLIPBOARD_LOGS, "$COL_ID = ?", arrayOf(id.toString()))
+    }
+
+    fun deleteAllClipboardLogs() {
+        writableDatabase.delete(TABLE_CLIPBOARD_LOGS, null, null)
+    }
+
     fun insertCallLog(entry: CallLogEntry) {
         val values = ContentValues().apply {
             put(COL_PHONE_NUMBER, entry.phoneNumber)
@@ -474,6 +498,10 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
 
     fun clearCallLogs() {
         writableDatabase.delete(TABLE_CALL_LOGS, null, null)
+    }
+
+    fun deleteCallLog(id: Long) {
+        writableDatabase.delete(TABLE_CALL_LOGS, "$COL_ID = ?", arrayOf(id.toString()))
     }
 
     private fun readRecording(cursor: android.database.Cursor): CallRecording {

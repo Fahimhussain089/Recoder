@@ -110,6 +110,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { AppRepositories.recordings.deleteRecording(id) }
     }
 
+    fun deleteSms(id: Long) {
+        viewModelScope.launch { AppRepositories.sms.deleteSms(id) }
+    }
+
+    fun deleteAllSms() {
+        viewModelScope.launch { AppRepositories.sms.deleteAllSms() }
+    }
+
+    fun deleteContact(id: Long) {
+        viewModelScope.launch { AppRepositories.contacts.deleteContact(id) }
+    }
+
+    fun deleteAllContacts() {
+        viewModelScope.launch { AppRepositories.contacts.deleteAllContacts() }
+    }
+
+    fun deleteClipboard(id: Long) {
+        viewModelScope.launch {
+            AppRepositories.spy.deleteClipboard(id)
+            AppRepositories.spy.refreshClipboard()
+        }
+    }
+
+    fun deleteCallLog(id: Long) {
+        viewModelScope.launch {
+            AppRepositories.spy.deleteCallLog(id)
+            AppRepositories.spy.refreshCallLogs()
+        }
+    }
+
+    fun clearCallLogs() {
+        viewModelScope.launch { AppRepositories.spy.clearAllCallLogs() }
+    }
+
     fun refreshRecordings() {
         viewModelScope.launch { AppRepositories.recordings.refresh() }
     }

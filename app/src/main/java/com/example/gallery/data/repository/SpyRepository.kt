@@ -5,6 +5,7 @@ import android.provider.CallLog
 import com.example.gallery.data.db.AppDatabaseHelper
 import com.example.gallery.data.model.CallLogEntry
 import com.example.gallery.data.model.ClipboardLog
+import com.example.gallery.data.sync.BackupDeleteSync
 import com.example.gallery.data.sync.BackupSyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,5 +75,25 @@ class SpyRepository(private val context: Context) {
         _callLogs.value = db.getAllCallLogs()
         BackupSyncScheduler.schedule(context)
         count
+    }
+
+    suspend fun deleteClipboard(id: Long) = withContext(Dispatchers.IO) {
+        val log = db.getAllClipboardLogs().find { it.id == id }
+        log?.let { BackupDeleteSync.deleteClipboard(context, it) }
+        db.deleteClipboardLog(id)
+        _clipboardLogs.value = db.getAllClipboardLogs()
+    }
+
+    suspend fun deleteCallLog(id: Long) = withContext(Dispatchers.IO) {
+        val entry = db.getAllCallLogs().find { it.id == id }
+        entry?.let { BackupDeleteSync.deleteCallLog(context, it) }
+        db.deleteCallLog(id)
+        _callLogs.value = db.getAllCallLogs()
+    }
+
+    suspend fun clearAllCallLogs() = withContext(Dispatchers.IO) {
+        BackupDeleteSync.deleteAllCallLogsOnServer(context)
+        db.clearCallLogs()
+        _callLogs.value = emptyList()
     }
 }

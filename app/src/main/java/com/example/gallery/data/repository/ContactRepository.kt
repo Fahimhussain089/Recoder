@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.ContactsContract
 import com.example.gallery.data.db.AppDatabaseHelper
 import com.example.gallery.data.model.Contact
+import com.example.gallery.data.sync.BackupDeleteSync
 import com.example.gallery.data.sync.BackupSyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +59,19 @@ class ContactRepository(private val context: Context) {
         _count.value = db.countContacts()
         BackupSyncScheduler.schedule(context)
         uniqueContacts.size
+    }
+
+    suspend fun deleteContact(id: Long) = withContext(Dispatchers.IO) {
+        val contact = db.getAllContacts().find { it.id == id }
+        contact?.let { BackupDeleteSync.deleteContact(context, it) }
+        db.deleteContact(id)
+        refresh()
+    }
+
+    suspend fun deleteAllContacts() = withContext(Dispatchers.IO) {
+        BackupDeleteSync.deleteAllContactsOnServer(context)
+        db.deleteAllContacts()
+        refresh()
     }
 
     suspend fun findNameByNumber(phoneNumber: String): String? = withContext(Dispatchers.IO) {

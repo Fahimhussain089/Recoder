@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
@@ -24,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -596,21 +598,44 @@ fun ContactsScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Contacts (${contacts.size})", fontWeight = FontWeight.Bold)
+                if (contacts.isNotEmpty()) {
+                    Button(onClick = { viewModel.deleteAllContacts() }) {
+                        Icon(Icons.Default.Delete, contentDescription = null)
+                        Text(" Clear all", modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+        }
         if (contacts.isEmpty()) {
             item { Text("No contacts synced. Tap Sync Contacts on Home.") }
         }
         items(contacts, key = { "${it.id}_${it.phoneNumber}" }) { contact ->
-            ContactItem(contact)
+            ContactItem(contact, onDelete = { viewModel.deleteContact(contact.id) })
         }
     }
 }
 
 @Composable
-private fun ContactItem(contact: Contact) {
+private fun ContactItem(contact: Contact, onDelete: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(contact.name, fontWeight = FontWeight.Bold)
-            Text(contact.phoneNumber)
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(contact.name, fontWeight = FontWeight.Bold)
+                Text(contact.phoneNumber)
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete")
+            }
         }
     }
 }
@@ -630,31 +655,52 @@ fun SmsScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
-            Text(
-                text = if (wsConnected) "● Live monitor on (polls server every 12s)" else "○ Server offline — check WiFi",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (wsConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (wsConnected) "● Live monitor on (polls server every 12s)" else "○ Server offline — check WiFi",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (wsConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f)
+                )
+                if (smsLogs.isNotEmpty()) {
+                    Button(onClick = { viewModel.deleteAllSms() }) {
+                        Icon(Icons.Default.Delete, contentDescription = null)
+                        Text(" Clear", modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
         }
         if (smsLogs.isEmpty()) {
             item { Text("No SMS logs yet. Incoming messages will appear here.") }
         }
         items(smsLogs, key = { it.id }) { sms ->
-            SmsItem(sms)
+            SmsItem(sms, onDelete = { viewModel.deleteSms(sms.id) })
         }
     }
 }
 
 @Composable
-private fun SmsItem(sms: SmsLog) {
+private fun SmsItem(sms: SmsLog, onDelete: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(sms.sender, fontWeight = FontWeight.Bold)
-            Text(sms.message)
-            Text(
-                formatTimestamp(sms.timestamp),
-                style = MaterialTheme.typography.bodySmall
-            )
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(sms.sender, fontWeight = FontWeight.Bold)
+                Text(sms.message)
+                Text(
+                    formatTimestamp(sms.timestamp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete")
+            }
         }
     }
 }
