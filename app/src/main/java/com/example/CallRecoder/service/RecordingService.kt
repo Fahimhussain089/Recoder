@@ -183,10 +183,14 @@ class RecordingService : Service() {
 
     private fun handleVolumeUp() {
         if (!prefs.tripleVolumeUp) return
+        toggleRecording(RecordingTrigger.VOLUME_UP)
+    }
+
+    private fun toggleRecording(trigger: RecordingTrigger) {
         if (audioRecorder.isRecording) {
             stopRecording()
         } else {
-            startRecording(RecordingTrigger.VOLUME_UP, currentPhoneNumber)
+            startRecording(trigger, currentPhoneNumber)
         }
     }
 
@@ -240,11 +244,7 @@ class RecordingService : Service() {
 
     private fun handleVolumeDown() {
         if (!prefs.volumeKeyEnabled) return
-        if (audioRecorder.isRecording) {
-            stopRecording()
-        } else {
-            startRecording(RecordingTrigger.VOLUME_DOWN, currentPhoneNumber)
-        }
+        toggleRecording(RecordingTrigger.VOLUME_DOWN)
     }
 
     private fun registerCallStateListener() {
@@ -472,7 +472,7 @@ class RecordingService : Service() {
         val speakerBoostEnabled: Boolean = true,
         val autoRecordCalls: Boolean = true,
         val shakeEnabled: Boolean = false,
-        val tripleVolUpEnabled: Boolean = false,
+        val tripleVolUpEnabled: Boolean = true,
         val clipboardSpyEnabled: Boolean = false,
         val blackScreenEnabled: Boolean = false,
         val error: String? = null,

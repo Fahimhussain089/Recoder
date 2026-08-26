@@ -68,7 +68,7 @@ fun SpyScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 SpySwitch(
                     title = "Triple Volume Up",
-                    subtitle = "Teen baar volume up — record toggle",
+                    subtitle = "Home tab par bhi toggle hai — 3x volume up",
                     checked = serviceState.tripleVolUpEnabled,
                     onChecked = { viewModel.setTripleVolUp(it) }
                 )

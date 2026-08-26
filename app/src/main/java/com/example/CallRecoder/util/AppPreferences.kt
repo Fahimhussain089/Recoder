@@ -36,7 +36,7 @@ class AppPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_SHAKE, value).apply()
 
     var tripleVolumeUp: Boolean
-        get() = prefs.getBoolean(KEY_TRIPLE_VOL_UP, false)
+        get() = prefs.getBoolean(KEY_TRIPLE_VOL_UP, true)
         set(value) = prefs.edit().putBoolean(KEY_TRIPLE_VOL_UP, value).apply()
 
     var clipboardSpy: Boolean

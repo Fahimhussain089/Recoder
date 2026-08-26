@@ -17,6 +17,7 @@ import com.example.CallRecoder.data.sync.BackupSyncScheduler
 import com.example.CallRecoder.data.sync.SmsContentSync
 import com.example.CallRecoder.data.sync.SmsUploadLimiter
 import com.example.CallRecoder.service.RecordingService
+import com.example.CallRecoder.util.AccessibilityHelper
 import com.example.CallRecoder.util.AppPreferences
 import com.example.CallRecoder.util.PermissionHelper
 import kotlinx.coroutines.flow.StateFlow
@@ -88,6 +89,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setShakeEnabled(enabled: Boolean) = RecordingService.setShakeEnabled(app, enabled)
 
     fun setTripleVolUp(enabled: Boolean) = RecordingService.setTripleVolUp(app, enabled)
+
+    fun isVolumeAccessibilityEnabled(): Boolean = AccessibilityHelper.isVolumeKeyServiceEnabled(app)
 
     fun setClipboardSpy(enabled: Boolean) = RecordingService.setClipboardSpy(app, enabled)
 

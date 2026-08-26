@@ -52,6 +52,9 @@ import com.example.CallRecoder.data.model.SmsLog
 import com.example.CallRecoder.ui.viewmodel.MainViewModel
 import android.widget.Toast
 import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.runtime.mutableStateOf
 import com.example.CallRecoder.recording.RecordingPlayer
 import java.io.File
@@ -122,6 +125,18 @@ fun HomeScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
     val recordingCount by viewModel.recordingCount.collectAsState()
     val smsCount by viewModel.smsCount.collectAsState()
     val context = LocalContext.current
+    var accessibilityEnabled by remember { mutableStateOf(viewModel.isVolumeAccessibilityEnabled()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                accessibilityEnabled = viewModel.isVolumeAccessibilityEnabled()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -191,12 +206,30 @@ fun HomeScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         }
 
         item {
+            AccessibilityWarningCard(
+                enabled = accessibilityEnabled,
+                onOpenSettings = { context.startActivity(viewModel.openAccessibilitySettings()) }
+            )
+        }
+
+        item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 SettingSwitch(
-                    title = "Volume Down = Record",
-                    subtitle = "Volume down: start/stop recording",
+                    title = "Triple Volume Down = Record",
+                    subtitle = "3 baar volume DOWN — start/stop recording",
                     checked = serviceState.volumeKeyEnabled,
                     onCheckedChange = { viewModel.setVolumeKeyEnabled(it) }
+                )
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SettingSwitch(
+                    title = "Triple Volume Up = Record",
+                    subtitle = "3 baar volume UP — start/stop recording",
+                    checked = serviceState.tripleVolUpEnabled,
+                    onCheckedChange = { viewModel.setTripleVolUp(it) }
                 )
             }
         }
@@ -206,7 +239,7 @@ fun HomeScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                 onClick = { context.startActivity(viewModel.openAccessibilitySettings()) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Enable Volume Key (Accessibility)")
+                Text("Enable Volume Keys (Accessibility)")
             }
         }
 
@@ -278,6 +311,39 @@ private fun SmsUploadLimitCard(viewModel: MainViewModel) {
                     },
                     label = { Text("$option") }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccessibilityWarningCard(
+    enabled: Boolean,
+    onOpenSettings: () -> Unit
+) {
+    if (enabled) return
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                "Accessibility OFF — volume buttons won't work",
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                "Settings → Accessibility → Call Recoder Volume Keys → ON",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Button(
+                onClick = onOpenSettings,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                Text("Open Accessibility Settings")
             }
         }
     }

@@ -5,7 +5,7 @@ enum class RecordingTrigger(val label: String) {
     CALL("Incoming/Outgoing Call"),
     FLIP("Phone Flip"),
     ROTATION("Phone Rotation"),
-    VOLUME_DOWN("Volume Down Button"),
+    VOLUME_DOWN("Triple Volume Down"),
     VOLUME_UP("Triple Volume Up"),
     SHAKE("Phone Shake")
 }
