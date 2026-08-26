@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="recordings" path="recordings/" />
+    <external-files-path name="app_music_recordings" path="Music/CallRecoder/" />
+    <external-path name="public_music_recordings" path="Music/CallRecoder/" />
 </paths>

@@ -7,6 +7,7 @@ import android.os.Build
 import android.telephony.TelephonyManager
 import android.util.Log
 import com.example.CallRecoder.util.AppPreferences
+import com.example.CallRecoder.util.RecordingStorage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -31,7 +32,7 @@ class AudioRecorder(private val context: Context) {
 
         val isCallActive = duringCall || isPhoneInCall()
         val prefs = AppPreferences.get(context)
-        val recordingsDir = File(context.filesDir, "recordings").apply { mkdirs() }
+        val recordingsDir = RecordingStorage.getRecordingWorkDir(context)
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val safeNumber = phoneNumber?.filter { it.isDigit() }.orEmpty().ifBlank { "unknown" }
         val basePath = File(recordingsDir, "call_${safeNumber}_$timestamp").absolutePath
@@ -130,7 +131,7 @@ class AudioRecorder(private val context: Context) {
             val result = dual.stop()
             dualCallRecorder = null
             outputFile = null
-            return result
+            return finalizeRecordingResult(result)
         }
 
         if (pcmRecorder?.isRecording == true) {
@@ -138,7 +139,7 @@ class AudioRecorder(private val context: Context) {
             pcmRecorder = null
             restoreAudioRouting()
             callAudioRouter.restore()
-            return result
+            return finalizeRecordingResult(result)
         }
 
         val recorder = mediaRecorder ?: return null
@@ -160,7 +161,18 @@ class AudioRecorder(private val context: Context) {
             return null
         }
 
-        return RecordingResult(filePath = file.absolutePath, durationMs = duration, audioSource = source)
+        val finalPath = RecordingStorage.finalizeRecording(context, file.absolutePath)
+        return RecordingResult(filePath = finalPath, durationMs = duration, audioSource = source)
+    }
+
+    private fun finalizeRecordingResult(result: RecordingResult?): RecordingResult? {
+        if (result == null) return null
+        val finalPath = RecordingStorage.finalizeRecording(context, result.filePath)
+        return RecordingResult(
+            filePath = finalPath,
+            durationMs = result.durationMs,
+            audioSource = result.audioSource
+        )
     }
 
     private fun isPhoneInCall(): Boolean {

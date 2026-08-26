@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -56,7 +56,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.runtime.mutableStateOf
+import android.content.Intent
+import androidx.compose.material.icons.filled.Security
 import com.example.CallRecoder.recording.RecordingPlayer
+import com.example.CallRecoder.util.RecordingStorage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -473,6 +476,26 @@ fun RecordingsScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("Phone storage folder", fontWeight = FontWeight.Bold)
+                    Text(
+                        RecordingStorage.publicFolderHint(),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        RecordingStorage.publicFolderAbsolute(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Recordings yahan save hoti hain — file manager / backup app se copy karo.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
         if (recordings.isEmpty()) {
             item {
                 Text("No recordings yet. Start a call or tap Record Now.")
@@ -498,7 +521,15 @@ fun RecordingsScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) {
                         playingId = recording.id
                     }
                 },
-                onDelete = { viewModel.deleteRecording(recording.id) }
+                onDelete = { viewModel.deleteRecording(recording.id) },
+                onShare = {
+                    val intent = viewModel.shareRecording(recording.filePath)
+                    if (intent != null) {
+                        context.startActivity(Intent.createChooser(intent, "Share recording"))
+                    } else {
+                        Toast.makeText(context, "File not found", Toast.LENGTH_SHORT).show()
+                    }
+                }
             )
         }
     }
@@ -509,7 +540,8 @@ private fun RecordingItem(
     recording: CallRecording,
     isPlaying: Boolean,
     onPlay: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onShare: () -> Unit
 ) {
     val fileExists = File(recording.filePath).exists()
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -522,6 +554,12 @@ private fun RecordingItem(
             Text("Source: ${recording.audioSource}")
             Text("Duration: ${formatDuration(recording.durationMs)}")
             Text("Time: ${formatTimestamp(recording.timestamp)}")
+            Text(
+                recording.filePath,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2
+            )
             if (!fileExists) {
                 Text(
                     "File missing — recording cannot play",
@@ -536,6 +574,11 @@ private fun RecordingItem(
                     modifier = Modifier.padding(top = 8.dp)
                 ) {
                     Text(if (isPlaying) "Stop" else "Play")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = onShare, enabled = fileExists, modifier = Modifier.padding(top = 8.dp)) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Text(" Share", modifier = Modifier.padding(start = 4.dp))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(onClick = onDelete, modifier = Modifier.padding(top = 8.dp)) {

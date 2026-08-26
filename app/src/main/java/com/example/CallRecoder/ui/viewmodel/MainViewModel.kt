@@ -2,6 +2,9 @@ package com.example.CallRecoder.ui.viewmodel
 
 import android.app.Application
 import android.content.Intent
+import androidx.core.content.FileProvider
+import com.example.CallRecoder.util.RecordingStorage
+import java.io.File
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -109,6 +112,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshRecordings() {
         viewModelScope.launch { AppRepositories.recordings.refresh() }
+    }
+
+    fun shareRecording(filePath: String): Intent? {
+        val file = File(filePath)
+        if (!file.exists()) return null
+        val uri = FileProvider.getUriForFile(
+            app,
+            "${app.packageName}.fileprovider",
+            file
+        )
+        return Intent(Intent.ACTION_SEND).apply {
+            type = RecordingStorage.mimeTypeForExtension(file.extension)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
     }
 
     fun refreshSmsLocal() {

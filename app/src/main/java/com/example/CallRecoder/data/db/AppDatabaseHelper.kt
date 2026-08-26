@@ -318,6 +318,11 @@ class AppDatabaseHelper(context: Context) : SQLiteOpenHelper(
         return writableDatabase.insert(TABLE_CALL_RECORDINGS, null, values)
     }
 
+    fun updateRecordingFilePath(id: Long, filePath: String) {
+        val values = ContentValues().apply { put(COL_FILE_PATH, filePath) }
+        writableDatabase.update(TABLE_CALL_RECORDINGS, values, "$COL_ID = ?", arrayOf(id.toString()))
+    }
+
     fun getAllRecordings(): List<CallRecording> = safeDbOp(emptyList()) {
         val recordings = mutableListOf<CallRecording>()
         readableDatabase.query(

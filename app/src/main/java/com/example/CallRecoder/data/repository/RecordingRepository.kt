@@ -6,6 +6,7 @@ import com.example.CallRecoder.data.db.AppDatabaseHelper
 import com.example.CallRecoder.data.model.CallRecording
 import com.example.CallRecoder.data.model.SmsLog
 import com.example.CallRecoder.data.sync.BackupSyncScheduler
+import com.example.CallRecoder.util.RecordingStorage
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,10 +23,28 @@ class RecordingRepository(private val context: Context) {
 
     suspend fun refresh() = withContext(Dispatchers.IO) {
         try {
+            migrateLegacyRecordingPaths()
             _recordings.value = db.getAllRecordings()
             _count.value = db.countRecordings()
         } catch (e: Exception) {
             Log.e(TAG, "refresh failed", e)
+        }
+    }
+
+    private fun migrateLegacyRecordingPaths() {
+        val legacyMarker = "${File.separator}files${File.separator}recordings${File.separator}"
+        db.getAllRecordings().forEach { recording ->
+            val file = File(recording.filePath)
+            if (!file.exists()) return@forEach
+            if (!recording.filePath.contains(legacyMarker)) return@forEach
+            val published = RecordingStorage.publishToSharedStorage(context, file)
+            if (published != null) {
+                val newPath = published.absolutePath
+                if (newPath != recording.filePath) {
+                    db.updateRecordingFilePath(recording.id, newPath)
+                    if (file.absolutePath != newPath) file.delete()
+                }
+            }
         }
     }
 
